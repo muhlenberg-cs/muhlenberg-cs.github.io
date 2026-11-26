@@ -6,7 +6,7 @@ description: Short tutorials on setting up, working on GitHub and programming wi
 Each video is 90 seconds or less and covers one idea. The pages it links to have the full steps. Videos appear here as they're released, about a week before the class that needs them.
 
 ## Setup
-- **A1** Install mule on a Mac
+- **A1** [Install mule on a Mac](#a1) · 58 s
 - **A2** Install mule on Windows
 - **A3** Ollama and the course model
 - **A4** Your first mule run
@@ -26,3 +26,21 @@ Each video is 90 seconds or less and covers one idea. The pages it links to have
 - **C5** Reading an iceberg
 - **C6** When mule says no
 - **C7** Reviewing agent-written code
+
+## Transcripts
+
+<h3 id="a1">A1 · Install mule on a Mac</h3>
+
+<video class="tutorial-video" controls preload="metadata" src="/videos/A1.mp4">
+  <track kind="captions" srclang="en" label="English" src="/videos/A1.vtt" default />
+</video>
+
+Let's install mule, the coding assistant we use in this course, on your Mac. It takes three commands.
+
+Open Terminal and type `brew install muhlenberg-cs/mule/mule`. Homebrew downloads mule from our course tap. It takes a minute or so.
+
+When it finishes, Homebrew prints one more line for you to run. It copies the course settings into a folder in your home directory, so mule knows how this course is set up. Copy that line and run it exactly as printed. On an Intel Mac the path starts with `/usr/local` instead of `/opt/homebrew`.
+
+Now check that it worked with `mule --version`. You should see `0.1.0 (opencode 1.19.3)`. If you see that, mule is installed.
+
+mule talks to models running on your own computer through Ollama. Setting that up is the next video. The full steps are on the [Start here](/start/install-mule/) page.

@@ -1,0 +1,97 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:01.270
+Let's install mule,
+
+2
+00:00:01.270 --> 00:00:02.560
+the coding assistant we use in
+
+3
+00:00:02.560 --> 00:00:05.060
+this course, on your Mac.
+
+4
+00:00:05.060 --> 00:00:06.780
+It takes three commands.
+
+5
+00:00:06.780 --> 00:00:08.720
+Open Terminal and type:
+
+6
+00:00:08.720 --> 00:00:13.350
+brew install muhlenberg-cs/mule/mule.
+
+7
+00:00:13.350 --> 00:00:17.100
+Homebrew downloads mule from our course tap.
+
+8
+00:00:17.100 --> 00:00:18.580
+It takes a minute or so.
+
+9
+00:00:18.580 --> 00:00:19.430
+When it finishes,
+
+10
+00:00:19.430 --> 00:00:22.300
+Homebrew prints one more line for you to run.
+
+11
+00:00:22.300 --> 00:00:23.890
+It copies the course settings into
+
+12
+00:00:23.890 --> 00:00:25.670
+a folder in your home directory,
+
+13
+00:00:25.670 --> 00:00:28.460
+so mule knows how this course is set up.
+
+14
+00:00:28.460 --> 00:00:32.160
+Copy that line and run it exactly as printed.
+
+15
+00:00:32.160 --> 00:00:33.500
+Now check that it worked.
+
+16
+00:00:33.500 --> 00:00:35.980
+mule --version.
+
+17
+00:00:35.980 --> 00:00:40.910
+You should see 0.1.0 with opencode 1.19.3 in parentheses.
+
+18
+00:00:40.910 --> 00:00:43.150
+If you see that,
+
+19
+00:00:43.150 --> 00:00:46.140
+mule is installed.
+
+20
+00:00:46.140 --> 00:00:47.710
+mule talks to models running on
+
+21
+00:00:47.710 --> 00:00:50.140
+your own computer through Ollama.
+
+22
+00:00:50.140 --> 00:00:52.500
+Setting that up is the next video.
+
+23
+00:00:52.500 --> 00:00:53.770
+The full steps are on the
+
+24
+00:00:53.770 --> 00:00:56.140
+course site's Start here page.

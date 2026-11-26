@@ -15,6 +15,10 @@ The course config isn't in `~/.config/mulecode`. Redo step 3 of [Install mule](/
 
 The course model wasn't created. Redo step 3 of [Ollama and the model](/start/ollama/), then check with `ollama list`.
 
+## The footer says "context 85% full"
+
+The model's memory for this conversation is nearly full. Past that point it starts forgetting the beginning, and a small local model gets worse well before then. Start a fresh session with `/new`, and give it a short summary of where you are. Long sessions are also a sign the task is too big: split it.
+
 ## The first answer takes a minute
 
 That's normal: Ollama is loading the model into memory. Later answers are faster. If every answer is slow, close other heavy apps. The model needs several GB of free RAM.

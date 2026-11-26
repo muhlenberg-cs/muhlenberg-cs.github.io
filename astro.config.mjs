@@ -28,6 +28,7 @@ export default defineConfig({
             { label: "6. Check it all works", slug: "start/check" },
           ],
         },
+        { label: "Questions", slug: "faq" },
         { label: "Schedule", slug: "schedule" },
         {
           label: "MuleCode guide",
