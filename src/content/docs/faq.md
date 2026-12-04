@@ -1,44 +1,44 @@
 ---
 title: Questions
-description: Plain answers to what students ask most about CSI 370 and MuleCode.
+description: Plain answers to what students ask most about CSI 370 and working with coding agents.
 ---
 
 ## Do I need to be good at coding?
 
-You need to be able to read code and say whether it does what it should. mule writes a lot of it, but you decide what gets merged, and anyone on your team can be asked to explain any change. If reading code is where you're weakest, this course is a good place to fix that.
+You need to be able to read code and judge whether it does what it should. Agents write a lot of it, but you decide what gets merged, and anyone on your team can be asked to explain any change. If reading code is where you're weakest, this course is a good place to fix that.
 
-## Is it really free?
+## Is it free?
 
-Yes. MuleCode and the model are free, and they run on your laptop, so there's no subscription and no per-token bill. The cost is your laptop's memory and some patience: see [the hardware note](/start/).
+Yes. opencode is open source, and its free models cost nothing and need no account. If you already pay for Claude, ChatGPT or Copilot you can use that instead. Don't buy anything for this course.
 
 ## Does my code leave my laptop?
 
-Not through mule. The model runs locally in Ollama. Your code goes to GitHub when you push it, like any course project. Don't paste passwords, keys or tokens into prompts.
+Yes: the model runs in the cloud, so your prompts and the code the agent reads go to the model's provider. That's why course work only uses [zero-retention models](/start/models/), whose providers don't keep or train on it, and why secrets never go in a prompt.
 
-## My laptop is slow, or it doesn't have enough memory
+## Can I use Claude Code, Codex, Cursor or Copilot?
 
-Say so in week 1. Teams share capable machines, and loaners are available. The first answer after starting Ollama always takes a while; after that it's faster.
+Yes. Say which tool and model you used in your pull request, and save its transcript. opencode is the default because it's free and open, and the studio demos use it.
 
-## Can I use ChatGPT, Claude, Copilot or something else?
+## What's a transcript, and why hand it in?
 
-Yes, if you say so. Name the tool in your pull request and attach its transcript, or describe what it produced. mule is the default because its icebergs show exactly what happened.
+The saved record of an agent session: what you asked, what it read, changed and ran. It shows how the work was done, not just the result, and it's how you show you understand code you didn't type. See [Transcripts](/agent/transcripts/).
 
-## What's an iceberg?
+## How much time do the quests take?
 
-A saved trace of an agent session: what the model was told, every tool it used, every file it changed, and every permission you gave or refused. You link one from each pull request with agent work in it, and two graded reviews ask you to explain one. See [Icebergs](/mule/iceberg/).
+About 60 to 90 minutes each, roughly one every two weeks, and most of them move your own project forward. See [Quests](/quests/).
 
-## Why can't mule do everything from day one?
+## Is the sprint tracker grading me?
 
-Because an agent that edits and runs commands on its own is fast at being wrong. You unlock more modes as you show you can judge its work. See [Modes and stages](/mule/modes/).
+No. It shows your team's burn-down and who's been merging, reviewing and closing issues, so problems surface early. It feeds conversations, not grades. Your team sees your team's charts, and only the instructor sees all teams.
 
-## What if mule breaks something?
+## What if the agent breaks something?
 
-On a Mac, the commands it runs can only write inside your project. Inside the project, git is your undo button: commit often and push. In `pair` it asks before every edit and command, so read before you say yes.
+Git is your undo button: commit often and push your branch. `/undo` rolls back the agent's last change, and `main` can only change through a reviewed pull request.
 
-## What if mule is wrong?
+## What if the agent is wrong?
 
-It will be, sometimes, and confidently. Run the tests yourself, read the diff, and check the iceberg when something looks off. Finding the agent's mistakes is part of the work, not a failure. Say what it got wrong in your pull request.
+It will be, sometimes, and confidently. Run the tests yourself, read the diff, and read the transcript when something looks off. Finding the agent's mistakes is part of the work, not a failure. Say what it got wrong in your pull request.
 
 ## Something's broken. Who do I ask?
 
-Try [Troubleshooting](/mule/troubleshooting/) first. Then bring the exact error message to class, or send it to the instructor.
+Try [Troubleshooting](/agent/troubleshooting/) first. Then bring the exact error message to class, or send it to the instructor.

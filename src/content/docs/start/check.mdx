@@ -1,33 +1,34 @@
 ---
-title: 6. Check it all works
-description: Three commands that show GitHub, Ollama and MuleCode are ready for week 1.
+title: 5. Check it all works
+description: Three commands that show git, GitHub and opencode are ready for week 1.
 ---
 
 import { Steps } from "@astrojs/starlight/components"
-import TutorialVideo from "../../../components/TutorialVideo.astro"
-
-<TutorialVideo id="A4" title="Your first mule run" />
 
 <Steps>
 
-1. **Ollama answers.** This lists loaded models, and an empty list is fine:
+1. **git and GitHub answer:**
 
    ```bash
-   ollama ps
+   git --version && gh auth status
    ```
 
-2. **MuleCode sees the course models.** You should see `local/coder`:
+   The second line should say you're logged in to github.com as your username.
+
+2. **opencode is version 2:**
 
    ```bash
-   mule models local
+   opencode --version
    ```
 
-3. **The model replies.** The first reply can take a minute while the model loads:
+3. **A model replies.** Run this in any folder (use the model you picked in step 3):
 
    ```bash
-   mule run --agent sketch "say hi"
+   opencode run --model opencode/deepseek-v4.1-flash-free "Reply with just the word hi."
    ```
+
+   You should see `hi` after a few seconds. If that model has left the free list, pick another zero-retention one from `opencode models`.
 
 </Steps>
 
-All three worked? You're ready for week 1. If one failed, copy the exact error and bring it to class, or check [Troubleshooting](/mule/troubleshooting/).
+All three worked? You're ready for week 1. If one failed, copy the exact error and bring it to class, or check [Troubleshooting](/agent/troubleshooting/).

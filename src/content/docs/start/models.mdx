@@ -1,0 +1,41 @@
+---
+title: 3. Pick a model
+description: Use a free zero-retention model in opencode, a subscription you already have, or Copilot through the Student Pack.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components"
+
+opencode is the agent. The **model** is the brain it calls. You have three options, and none costs you anything you aren't already paying for.
+
+## Option 1: a free model in opencode (default)
+
+opencode's free models work without an account. List them:
+
+```bash
+opencode models
+```
+
+The free ones end in `-free`. Inside opencode, `/models` lets you pick one.
+
+<Aside type="caution" title="Only use zero-retention models for course work">
+Free models come and go, and their data terms differ. Some keep your prompts and code and use them to train the model. For course work, **only use a free model that opencode's [model page](https://opencode.ai/docs/zen) says is zero-retention**: the provider keeps nothing and doesn't train on it. When this page was written (December 2026), that included `opencode/deepseek-v4.1-flash-free` and `opencode/hy4-flash-free`. Check the page before you pick: the list changes.
+</Aside>
+
+Free models have daily limits, so you might hit one during a long session. If you do, switch to another zero-retention model or come back later.
+
+## Option 2: a subscription you already have
+
+If you pay for Claude, ChatGPT or similar, you can connect it in opencode with `/connect`, or use that company's own agent (Claude Code, Codex). Fine either way. Don't buy anything for this course.
+
+## Option 3: GitHub Copilot through the Student Developer Pack
+
+Verified students have been able to get GitHub Copilot free through the [GitHub Student Developer Pack](https://education.github.com/pack). Check the current offer. Copilot works in VS Code, and opencode can connect to it with `/connect`.
+
+## Whatever you pick
+
+<Steps>
+
+1. Never paste passwords, API keys, tokens or anyone's personal data into a prompt.
+2. Say which model you used in each pull request. Different models make different mistakes, and that's part of what you'll compare.
+
+</Steps>

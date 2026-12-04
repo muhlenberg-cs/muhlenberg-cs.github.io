@@ -12,4 +12,4 @@ Then reproduce it on your laptop with `bash scripts/test.sh` (or `lint.sh`), fix
 
 Until your team fills them in during Sprint 0, both scripts only print a warning and pass.
 
-Don't "fix" CI by deleting or weakening a test, and don't let an agent do it either. An iceberg makes that easy to spot.
+Don't "fix" CI by deleting or weakening a test, and don't let an agent do it either. A transcript makes that easy to spot.

@@ -10,7 +10,7 @@ Git keeps the history of your project. GitHub is where your team shares it.
 | Get your team's repo onto your laptop | `git clone <url>` |
 | See what changed | `git status` and `git diff` |
 | Get your teammates' latest work | `git switch main` then `git pull` |
-| Start work on issue 12 | `git switch -c 12-add-login` (or `/next` in mule) |
+| Start work on issue 12 | `git switch -c 12-add-login` |
 | Save a step | `git add <files>` then `git commit -m "Add login form"` |
 | Share your branch | `git push -u origin 12-add-login` |
 | Open a pull request | `gh pr create` |

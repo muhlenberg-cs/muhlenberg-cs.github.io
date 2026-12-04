@@ -1,51 +1,48 @@
 ---
 title: CSI 370 · CUE
-description: Capstone software engineering with MuleCode at Muhlenberg College, Spring 2027.
+description: Capstone software engineering with coding agents at Muhlenberg College, Spring 2027.
 template: splash
 hero:
   title: Build something real, with your team and a coding agent.
-  tagline: CSI 370 · Spring 2027. You bring the idea. mule runs on your own laptop, and it gets more freedom as you show you understand what it did.
+  tagline: CSI 370 · Spring 2027. You bring the idea. Agents write a lot of the code. You learn to plan the work, check what they did, and ship it as a team on GitHub.
   actions:
     - text: Get set up
       link: /start/
       icon: right-arrow
-    - text: Questions?
-      link: /faq/
+    - text: See the quests
+      link: /quests/
       variant: minimal
 ---
 
 import { Card, CardGrid, Steps } from "@astrojs/starlight/components"
-import TerminalDemo from "../../components/TerminalDemo.astro"
-
-<TerminalDemo />
 
 ## How it works
 
 <Steps>
 
-1. **Say what you want.** In `sketch`, mule reads your code and asks what it needs to know. Each choice it offers says what it would change, so you learn while you decide.
-2. **Build it together.** In `pair`, mule shows you every edit and asks before running a command. You say yes, no, or "not like that".
-3. **Ship it as a team.** Each change goes through a pull request: a teammate reviews it, the tests run, and an iceberg shows what the agent actually did.
+1. **Plan it.** The agent's plan mode reads your code and proposes how to build a feature. You fix the plan before any code is written.
+2. **Build it, and check it.** The agent edits and runs commands, asking first. You read the diff, run the tests, and catch what it got wrong. It will get things wrong.
+3. **Ship it as a team.** Every change goes through a pull request: a teammate reviews it, CI runs the tests, and a saved transcript shows what the agent actually did.
 
 </Steps>
 
-## Free, and on your laptop
+## Free to take part
 
-No subscriptions, no token bills, no account to make. The model runs on your own machine through Ollama, so your code doesn't leave it. The trade-off: a small local model is slower and makes more mistakes than the big cloud ones. Catching those mistakes is part of what you'll learn.
+The course uses [opencode](https://opencode.ai), an open-source agent, with free models that don't keep your code. Already pay for Claude, ChatGPT or Copilot? Use it. Nobody has to buy anything.
 
 <CardGrid>
   <Card title="Get set up" icon="rocket">
-    About an hour, mostly downloads. [Start here](/start/).
+    About 30 minutes. [Start here](/start/).
   </Card>
-  <Card title="Modes and stages" icon="seti:shell">
-    Four modes, unlocked across the semester. [How mule earns trust](/mule/modes/).
+  <Card title="Quests" icon="star">
+    Eight short assignments, about one every two weeks, inside your own project. [See them](/quests/).
   </Card>
-  <Card title="Icebergs" icon="magnifier">
-    The chat is the tip. [See what's underneath](/mule/iceberg/).
+  <Card title="Working with an agent" icon="seti:shell">
+    Plan, build, and how much to let it do. [The basics](/agent/basics/).
   </Card>
   <Card title="Your team on GitHub" icon="github">
     Issues, branches, pull requests, reviews, two-week sprints. [The team flow](/github/team-flow/).
   </Card>
 </CardGrid>
 
-Tuesdays are **Trail Talk**: a seminar, then team work. Thursdays are **Studio**: we take apart one real iceberg together, then you build. The whole semester is on the [schedule](/schedule/).
+Tuesdays are **Trail Talk**: a seminar, then team work. Thursdays are **Studio**: we take apart one real agent session together, then you build. The whole semester is on the [schedule](/schedule/).

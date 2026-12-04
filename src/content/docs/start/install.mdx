@@ -1,0 +1,66 @@
+---
+title: 2. Install opencode
+description: Install opencode, an open-source coding agent that runs in your terminal, plus git.
+---
+
+import { Tabs, TabItem, Steps, Aside } from "@astrojs/starlight/components"
+
+[opencode](https://opencode.ai) is an open-source coding agent that runs in your terminal. It reads your code, plans, edits files and runs commands, asking you first. We use version 2.
+
+You also need **git**. On a Mac, `git --version` offers to install it if it's missing. On Windows, install [Git for Windows](https://git-scm.com/download/win).
+
+<Tabs syncKey="os">
+<TabItem label="macOS / Linux">
+
+<Steps>
+
+1. Install it with the official script:
+
+   ```bash
+   curl -fsSL https://opencode.ai/v2/install | bash
+   ```
+
+   Or, if you use Homebrew: `brew install anomalyco/tap/opencode-v2`.
+
+2. Open a new terminal window, then check it:
+
+   ```bash
+   opencode --version
+   ```
+
+   You should see `2.` followed by more numbers.
+
+</Steps>
+
+</TabItem>
+<TabItem label="Windows">
+
+<Steps>
+
+1. Install [Node.js](https://nodejs.org) (the LTS version) if `node --version` doesn't answer in PowerShell.
+2. Install opencode:
+
+   ```powershell
+   npm install -g @opencode/cli
+   ```
+
+   (opencode also offers a Windows zip on its [download page](https://opencode.ai/docs).)
+
+3. Open a new PowerShell window, then check it:
+
+   ```powershell
+   opencode --version
+   ```
+
+</Steps>
+
+</TabItem>
+</Tabs>
+
+<Aside type="caution">
+Don't install the older `opencode-ai` package. It's version 1, and the course uses version 2.
+</Aside>
+
+## Already use another agent?
+
+Claude Code, Codex, Cursor, Gemini CLI and GitHub Copilot are all fine. Say which one you use in your pull requests, and save its transcript the same way (see [Transcripts](/agent/transcripts/)). Install opencode anyway: the studios demo with it.

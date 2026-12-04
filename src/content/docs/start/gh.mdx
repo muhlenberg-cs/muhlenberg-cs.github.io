@@ -1,9 +1,11 @@
 ---
-title: 5. Sign in to gh
-description: Sign in to the GitHub command line, which MuleCode uses to show your team's sprint.
+title: 4. Sign in to gh
+description: Install and sign in to gh, the GitHub command line, for pull requests and your team's sprint.
 ---
 
-`gh` is GitHub's command line, and step 2 installed it. MuleCode's sprint sidebar and `/next` command use it to read your team's issues and milestones. You'll also use it to open pull requests.
+`gh` is GitHub's command line. You'll use it to open pull requests and check your team's issues and sprint from the terminal, and agents can use it too.
+
+Install it from [cli.github.com](https://cli.github.com): on a Mac, `brew install gh`; on Windows, `winget install --id GitHub.cli`. Then sign in:
 
 ```bash
 gh auth login
@@ -11,7 +13,7 @@ gh auth login
 
 Answer the prompts with **GitHub.com**, **HTTPS**, **Yes** (to authenticate Git with your GitHub credentials), and **Login with a web browser**. Copy the one-time code it shows, then approve it in the browser.
 
-If your team's sprint board doesn't show up later, your sign-in may be missing the `project` permission. Add it with:
+If your team's board commands fail later, your sign-in may be missing the `project` permission. Add it with:
 
 ```bash
 gh auth refresh -s project
