@@ -21,6 +21,6 @@ Quests are short assignments, about 60 to 90 minutes each, that teach one agent 
 ## How quests work
 
 - **Lead and reviewer.** In team quests, one person leads and a different teammate reviews. Rotate, so everyone leads at least two quests.
-- **Hand in links.** The pull request or issue (labeled `quest:N`), its [transcript](/agent/transcripts/), and three or four sentences of reflection in the PR description: what the agent did well, what it got wrong, and what you'd do differently.
+- **Hand in links.** The pull request or issue (labeled `quest:N`), its [transcript](/agent/transcripts/), and three or four sentences of reflection in the PR description, in your own words: what the agent did well, what it got wrong or missed, and how you checked its work.
 - **Grading** is complete, revise, or missing. A "revise" comes back with one specific thing to fix within a week. Quests 1–8 are 1.5% of your grade each, and the portfolio 3%.
 - **The tracker sees the label.** The sprint tracker counts a quest as done when its PR or issue carries the `quest:N` label and is merged or closed.

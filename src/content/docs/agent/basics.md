@@ -22,7 +22,7 @@ opencode
 
 | Type | To |
 |---|---|
-| `/models` | Pick a model |
+| Ctrl+X M | Switch model (or Ctrl+P → Switch model) |
 | `/new` | Start a fresh session (a clean memory) |
 | `/undo`, `/redo` | Roll back, or redo, the agent's last change |
 | `!git status` | Run a command yourself without leaving opencode |

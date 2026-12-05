@@ -15,10 +15,14 @@ opencode's free models work without an account. List them:
 opencode models
 ```
 
-The free ones end in `-free`. Inside opencode, `/models` lets you pick one.
+The free ones end in `-free`. Inside opencode, **Ctrl+X M** (or Ctrl+P → Switch model) picks one. Course repos set the model for you in `opencode.jsonc`, so you usually don't need to.
 
 <Aside type="caution" title="Only use zero-retention models for course work">
 Free models come and go, and their data terms differ. Some keep your prompts and code and use them to train the model. For course work, **only use a free model that opencode's [model page](https://opencode.ai/docs/zen) says is zero-retention**: the provider keeps nothing and doesn't train on it. When this page was written (December 2026), that included `opencode/deepseek-v4.1-flash-free` and `opencode/hy4-flash-free`. Check the page before you pick: the list changes.
+</Aside>
+
+<Aside type="caution" title="Check the footer">
+opencode's own default model isn't always zero-retention. Course repos set the right one in `opencode.jsonc`, and the footer under the prompt shows which model is active. Outside a course repo, check it before you type anything.
 </Aside>
 
 Free models have daily limits, so you might hit one during a long session. If you do, switch to another zero-retention model or come back later.

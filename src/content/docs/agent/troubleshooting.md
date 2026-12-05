@@ -13,7 +13,7 @@ You have the old `opencode-ai` package. Remove it (`npm uninstall -g opencode-ai
 
 ## The model doesn't answer, or says you've hit a limit
 
-Free models have daily limits and sometimes leave the free list. Run `opencode models`, pick another zero-retention one with `/models`, or try later.
+Free models have daily limits and sometimes leave the free list. Run `opencode models`, switch to another zero-retention one with Ctrl+X M, or try later.
 
 ## The agent forgets what we were doing
 
