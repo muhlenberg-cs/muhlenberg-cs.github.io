@@ -13,12 +13,17 @@ Teams run two-week sprints on GitHub. The full framework is `docs/SPRINTS.md` in
 
 ## The sprint tracker
 
-Every night, a GitHub Action in your repo updates your team's **sprint progress**: a burn-down chart for the current sprint (points left each day against the ideal line), your velocity so far, and what each member merged, reviewed and closed. Find it on the `sprint-progress` branch of your repo, in `progress/index.md`.
+Every morning, a GitHub Action in your repo updates your team's **sprint progress**: a burn-down chart for each sprint (points left each day against the ideal line, with scope changes marked), your velocity so far, and flags worth a look:
 
-It also flags things worth a look: an issue with no `size:` label (counted as 1 point), a PR merged without someone else's approval, a PR with agent work but no transcript, or someone with no merged PR or review this sprint.
+- an issue with no `size:` label (counted as 1 point);
+- a PR merged without approval from someone other than its author;
+- a PR that says an agent was used but links no transcript;
+- an issue still open in a finished sprint.
+
+Open the `sprint-progress` branch of your team repo on GitHub to see it: `github.com/muhlenberg-cs/cue-2027-<team>/tree/sprint-progress`. Each run's summary in the Actions tab shows the current sprint too.
 
 - **You sign up** by adding yourself to `team.yml` in [Quest 2](/quests/2-trail-register/).
 - **It isn't a grade.** It shows activity so problems surface early, not how good the work is. Points measure size, never effort.
-- **It's private.** Your team sees your team's charts, and only the instructor sees all teams.
+- **It's private.** Your team's report shows the team, not individuals. Per-person activity (PRs, reviews, quests) is only in the instructor's report.
 
 The chart is only as good as your board: size every issue, put it in the sprint's milestone, and close it when it's done.
