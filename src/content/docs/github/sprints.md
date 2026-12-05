@@ -24,6 +24,6 @@ Open the `sprint-progress` branch of your team repo on GitHub to see it: `github
 
 - **You sign up** by adding yourself to `team.yml` in [Quest 2](/quests/2-trail-register/).
 - **It isn't a grade.** It shows activity so problems surface early, not how good the work is. Points measure size, never effort.
-- **It's private.** Your team's report shows the team, not individuals. Per-person activity (PRs, reviews, quests) is only in the instructor's report.
+- **It's private.** Your team's report lists issues and pull requests with their owners and reviewers, just as GitHub does, but no per-person counts or comparisons. Those, and the quest grid, are only in the instructor's report.
 
 The chart is only as good as your board: size every issue, put it in the sprint's milestone, and close it when it's done.

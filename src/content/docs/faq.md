@@ -29,7 +29,7 @@ About 60 to 90 minutes each, roughly one every two weeks, and most of them move 
 
 ## Is the sprint tracker grading me?
 
-No. It shows your team's burn-down and flags like unreviewed merges, so problems surface early. It feeds conversations, not grades. Your team sees team-level charts; only the instructor sees per-person activity and all teams.
+No. It shows your team's burn-down and flags like unreviewed merges, so problems surface early. It feeds conversations, not grades. Your team sees its own charts and issue list; only the instructor sees per-person counts and all teams.
 
 ## What if the agent breaks something?
 
