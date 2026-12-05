@@ -13,7 +13,7 @@ opencode
 
 | Agent | What it does | Use it when |
 |---|---|---|
-| **plan** | Reads your code, asks questions and writes a plan. It doesn't edit your project files. | You're starting something, or you're not sure how it should work |
+| **plan** | Reads your code, asks questions and writes a plan. It doesn't edit your project files: it keeps its plans in opencode's own folder, so ask build to save one into `plans/` if you want it in the repo. | You're starting something, or you're not sure how it should work |
 | **build** (the default) | Edits files and runs commands, asking first when its permissions say to | You know what you want and have a plan you agree with |
 
 **Shift+Tab** switches between them. A good rhythm: plan, read and fix the plan, then switch to build and say "build the plan".
@@ -30,13 +30,15 @@ opencode
 
 ## How much to let it do
 
-The agent will do more on its own as the semester goes on, and so will you:
+Your repo's `opencode.jsonc` sets how much the build agent may do without asking. It starts strict: ask before every edit and every command. The agent will do more on its own as the semester goes on, and you loosen the file to match:
 
 | Weeks | Norm |
 |---|---|
 | 1–4 | Approve every edit after reading the diff. Run tests and git commands yourself. |
-| 5–10 (from Sprint 1) | The agent may run tests and local git commands (status, diff, add, commit). You still read every diff before you push. |
+| 5–10 (from Sprint 1) | The agent may run tests and local git commands (status, diff, add, commit): add `allow` rules for those after the shell rule, for example `{ "action": "shell", "resource": "git status *", "effect": "allow" }`. The last matching rule wins. You still read every diff before you push. |
 | 11–16 | Longer runs on their own inside your repo are fine, for example `opencode run` in a separate branch. Review the result as you would a teammate's PR. |
+
+`opencode debug agents` shows the rules each agent actually ends up with, if you want to check.
 
 Always, in every week:
 - Agents never push to `main`, merge a pull request, or touch secrets. People do that.
