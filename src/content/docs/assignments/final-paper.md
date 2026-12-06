@@ -26,10 +26,10 @@ Team. Write it together; every member should be able to defend every section.
 ### Sections
 
 1. **Abstract and introduction:** the problem, the users, and your contribution in one paragraph.
-2. **Related work:** existing products and research, updated from the proposal, and how yours differs.
-3. **Design:** architecture, data model and key decisions, with the alternatives you rejected and why.
+2. **Related work:** existing products and research, grown from your research log (`docs/related-work.md`) and including papers A and B, and how yours differs.
+3. **Design:** architecture, data model and key decisions, with the alternatives you rejected and why. Report the element you borrowed from paper A: how you adapted it and where it ended up (its status in `docs/research.md`).
 4. **Implementation:** the interesting parts: hard problems and how you solved them. Short code excerpts only where they help.
-5. **Evaluation and testing:** how you know it works: tests and coverage of acceptance criteria, CI, any user testing or measurements, and what the results show.
+5. **Evaluation and testing:** how you know it works: tests and coverage of acceptance criteria, CI, any user testing or measurements, and what the results show. Report the evaluation method you took from paper B, its results, and the number you reproduced in Quest R2.
 6. **How agents were used, and what that taught you:** your workflow (context, plans, autonomy, review), where agents helped and where they were confidently wrong, with **transcript evidence** (cite files in `transcripts/` and quote short excerpts). Include at least one concrete case where you caught an agent mistake.
 7. **Limitations and future work:** what doesn't work, what you'd do with another semester.
 8. **References** in ACM style, and an **AI use** statement.
@@ -38,10 +38,10 @@ Team. Write it together; every member should be able to defend every section.
 
 | Criterion | Points | Excellent | Good | Developing | Missing |
 |:-----------------|------:|:-------------------|:-------------------|:-------------------|:-------------------|
-| Problem and related work | 0.75 | Clear problem and contribution; related work analysed, not listed | Clear, related work thin | Vague problem or little related work | Missing |
-| Design | 1.0 | Architecture and key decisions explained with alternatives and reasons | Design clear, reasons thin | Description without reasons | Missing |
+| Problem and related work | 0.75 | Clear problem and contribution; related work analysed, not listed, grown from the research log | Clear, related work thin | Vague problem or little related work | Missing |
+| Design | 1.0 | Architecture and key decisions explained with alternatives and reasons, including the paper A element | Design clear, reasons thin | Description without reasons | Missing |
 | Implementation | 1.0 | The hard parts explained well enough to rebuild | Explained with gaps | Feature list rather than explanation | Missing |
-| Evaluation and testing | 1.25 | Convincing evidence it works: tests mapped to acceptance criteria, CI, results interpreted honestly | Evidence present, interpretation thin | Claims with little evidence | Missing |
+| Evaluation and testing | 1.25 | Convincing evidence it works: tests mapped to acceptance criteria, CI, paper B's evaluation method, results interpreted honestly | Evidence present, interpretation thin | Claims with little evidence | Missing |
 | Agent use with transcript evidence | 1.25 | Specific workflow and lessons, at least one caught mistake, all backed by cited transcripts | Specific, some lessons without evidence | Generic statements about AI | Missing |
 | Limitations and future work | 0.75 | Honest, specific limitations and realistic next steps | Present but general | Token mention | Missing |
 | Writing, format and references | 1.0 | ACM template, 6–8 pages, clear and correct; complete ACM references; AI use stated | Minor issues | Off-template, wrong length or many errors | Missing |
@@ -60,7 +60,7 @@ Each criterion is scored at one level: **Excellent** earns all its points, **Goo
 
 ## Tips
 
-- Start from the proposal and the mid-semester report: much of the problem, related work and design is there, ready to be updated.
+- Start from the proposal, the mid-semester report and `docs/related-work.md`: much of the problem, related work and design is there, ready to be updated.
 - Pick transcripts for section 6 as you go (keep a list from Sprint 3 on), not the night before.
 - One good figure for the architecture and one for results are worth a page of text.
 - Have a teammate who didn't write a section review it before merging.

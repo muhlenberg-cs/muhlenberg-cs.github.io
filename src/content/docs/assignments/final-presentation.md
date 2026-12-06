@@ -15,7 +15,7 @@ Team. Every member speaks or answers questions.
 
 ## When
 
-- **Week 16, Thursday [DATE], in class.** 15 minutes of presentation, then about 3 minutes of questions, per team.
+- **Week 16, Thursday [DATE], in class.** 13 minutes of presentation, then about 3 minutes of questions, per team (17-minute slots, including a minute to change over).
 - Slides in Canvas before class. Order announced on Week 16 Tuesday.
 
 ## What to hand in
@@ -24,8 +24,8 @@ Team. Every member speaks or answers questions.
 
 1. **The problem and users** (briefly; the class knows the pitch).
 2. **The system:** what it does now, shown live, following one or two real user flows.
-3. **How it was built:** architecture in one diagram, how your team worked (sprints, tests, reviews), and how you worked with agents, with one concrete moment from a transcript.
-4. **Evidence it works:** tests, CI, evaluation or user feedback.
+3. **How it was built:** architecture in one diagram, the element you borrowed from paper A and how you built it, how your team worked (sprints, tests, reviews), and how you worked with agents, with one concrete moment from a transcript.
+4. **Evidence it works:** tests, CI, the evaluation you took from paper B (including the Quest R2 results), and user feedback.
 5. **What you learned and what's next:** limitations, what you'd do differently, future work.
 
 ## How it's graded
@@ -34,9 +34,9 @@ Team. Every member speaks or answers questions.
 |:-----------------|------:|:-------------------|:-------------------|:-------------------|:-------------------|
 | Story and structure | 1.0 | A clear arc from problem to system to results to lessons | Clear, with a weak section | Hard to follow | Disorganized |
 | Live demo | 1.25 | Real flows from `main`, working, tied to the users' needs | Works with small hiccups | Partial, or slides instead of the app | No demo |
-| How it was built | 1.0 | Architecture, process and agent use explained with one concrete transcript moment | Explained, transcript moment thin | Generic process talk | Missing |
-| Evidence and lessons | 0.75 | Evidence it works; honest limits; specific lessons and next steps | Present but general | Token mention | Missing |
-| Timing and delivery | 0.75 | 14–16 minutes; clear slides; every member speaks | Within 2 minutes of time | More than 2 minutes off; reads slides | Not presented |
+| How it was built | 1.0 | Architecture, the paper A element, process and agent use explained with one concrete transcript moment | Explained, transcript moment thin | Generic process talk | Missing |
+| Evidence and lessons | 0.75 | Evidence it works, including paper B's evaluation; honest limits; specific lessons and next steps | Present but general | Token mention | Missing |
+| Timing and delivery | 0.75 | 12–14 minutes; clear slides; every member speaks | Within 2 minutes of time | More than 2 minutes off; reads slides | Not presented |
 | Questions | 1.25 | Direct, accurate answers from several members about code, design and agent work | Most answered well | Vague answers or one person answers everything | Members can't explain their own work |
 | **Total** | **6** | | | | |
 

@@ -1,6 +1,6 @@
 ---
 title: "Project demo"
-description: "A live 10-minute demo from main, with a tagged v0.5 release."
+description: "A live 8-minute demo from main, with a tagged v0.5 release, the paper A element and first evaluation numbers."
 ---
 
 **Team · 5% of the course grade · Week 11 Thursday**
@@ -15,7 +15,7 @@ Team. The sprint's demo lead usually drives; any member may be asked the questio
 
 ## When
 
-- **Week 11, Thursday [DATE], in class.** 10 minutes per team: about 8 minutes of demo and 2 minutes for questions.
+- **Week 11, Thursday [DATE], in class.** 8 minutes of demo, then 2 minutes of questions, per team.
 - **Release tag `v0.5`** on `main` by the start of class.
 
 ## What to hand in
@@ -23,16 +23,16 @@ Team. The sprint's demo lead usually drives; any member may be asked the questio
 1. **A tagged release `v0.5`** on `main` (`gh release create v0.5 --generate-notes`), with a few lines in the release notes on what a user can do in this version. Submit the release link in Canvas.
 2. **The live demo**, run from a fresh checkout of the `v0.5` tag (or `main` at that commit): the real app, real flows, no slides. A single title screen with the team and project name is fine.
 
-Show, in order: what a user can do now (one or two complete user stories, start to finish), one thing that changed since the proposal and why, and what's next for Sprints 4–6.
+Show, in order: what a user can do now (one or two complete user stories, start to finish); the element your team borrowed from paper A, working in the app; the first evaluation numbers from paper B's method, shown from the repo (the script and its output), not a slide; one thing that changed since the proposal and why; and what's next for Sprints 4–6.
 
 ## How it's graded
 
 | Criterion | Points | Excellent | Good | Developing | Missing |
 |:-----------------|------:|:-------------------|:-------------------|:-------------------|:-------------------|
 | Live from `main`, release tagged | 1.0 | Runs live from the `v0.5` tag without workarounds; release notes clear | Runs live with a small hiccup; notes thin | Needs local hacks or an unmerged branch; no notes | Not live, or no release |
-| Working user value | 1.5 | One or more complete user stories, end to end, matching the proposal's week 11 promise | Stories work with gaps | Pieces that don't connect into a user flow | Nothing works |
-| Honesty about scope | 0.5 | Clear about what's done, what changed and what's next | Mostly clear | Glosses over gaps | Misrepresents what works |
-| Clarity and timing | 1.0 | Easy to follow; about 8 minutes | Within a minute of time | Over time or hard to follow | Not presented |
+| Working user value | 1.5 | One or more complete user stories, end to end, matching the proposal's week 11 promise, with the paper A element working | Stories work with gaps | Pieces that don't connect into a user flow | Nothing works |
+| Honesty about scope | 0.5 | Clear about what's done, what changed and what's next; first evaluation numbers shown with what they do and don't show | Mostly clear | Glosses over gaps | Misrepresents what works |
+| Clarity and timing | 1.0 | Easy to follow; about 8 minutes of demo | Within a minute of time | Over time or hard to follow | Not presented |
 | Questions | 1.0 | Direct, accurate answer from any member asked | Answered with some hesitation | Vague answer | Can't answer |
 | **Total** | **5** | | | | |
 

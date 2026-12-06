@@ -9,7 +9,7 @@ Agents are good at writing code and worse at choosing *what* to write. Reviewing
 
 ## Steps
 
-1. Pick one **Ready** story from your sprint (sized 3 or less).
+1. Pick one **Ready** story from your sprint (sized 3 or less). Where you can, make it a `research` issue: one that builds part of paper A.
 2. **Plan.** In the plan agent, ask for a plan for that story: files to change, steps, and the test for each step. The plan agent can't write to your repo, so when the plan looks right, press Shift+Tab to build and say "save that plan to `plans/<story>.md`". Approve that one edit.
 3. **Review the plan, not the code.** Open a PR with just the plan. The reviewer comments on it: is anything missing, wrong, or too big? Fix the plan and merge it.
 4. **Build.** Switch to build and say "build plans/<story>.md". Read each diff.

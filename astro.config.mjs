@@ -41,6 +41,8 @@ export default defineConfig({
             { label: "6. Model bake-off", slug: "quests/6-model-bake-off" },
             { label: "7. Review roulette", slug: "quests/7-review-roulette" },
             { label: "8. Trust no README", slug: "quests/8-trust-no-readme" },
+            { label: "R1. Paper to spike", slug: "quests/r1-paper-to-spike" },
+            { label: "R2. Reproduce one number", slug: "quests/r2-reproduce-one-number" },
             { label: "Bonus: Teach the agent a chore", slug: "quests/bonus-teach-a-chore" },
             { label: "Portfolio", slug: "quests/portfolio" },
           ],

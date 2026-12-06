@@ -17,8 +17,8 @@ The full syllabus will be posted here when it's final. Until then, it's on Canva
 
 | Component | Weight |
 |---|---|
-| Presentations (team) | 25% |
+| Presentations (team) | 22% |
 | Project execution (team) | 25% |
 | Documentation (team) | 25% |
-| Agent quests and portfolio (individual) | 15% |
+| Agent quests and portfolio (individual) | 18% |
 | Participation and peer review (individual) | 10% |

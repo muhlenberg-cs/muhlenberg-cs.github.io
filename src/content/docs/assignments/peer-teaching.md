@@ -3,7 +3,7 @@ title: "Peer teaching"
 description: "Teach the class one agent workflow or custom command your team built, with a one-page handout."
 ---
 
-**Team · 4% of the course grade · Week 12 Tuesday or Week 14 Tuesday**
+**Team · 3% of the course grade · Week 12 Tuesday or Week 14 Tuesday**
 
 ## What and why
 
@@ -34,13 +34,13 @@ Team. Every member has a part: teaching, the live run, helping the audience inst
 
 | Criterion | Points | Excellent | Good | Developing | Missing |
 |:-----------------|------:|:-------------------|:-------------------|:-------------------|:-------------------|
-| Real, useful workflow | 0.75 | Used by the team during the project, with evidence (PRs, transcripts); solves a real chore | Used, but evidence thin | Built for the presentation only | No workflow |
-| Teaching and live run | 1.0 | Clear what, why and how; live run works and is explained step by step | Clear, live run has small issues | Hard to follow or no live run | Not presented |
+| Real, useful workflow | 0.5 | Used by the team during the project, with evidence (PRs, transcripts); solves a real chore | Used, but evidence thin | Built for the presentation only | No workflow |
+| Teaching and live run | 0.75 | Clear what, why and how; live run works and is explained step by step | Clear, live run has small issues | Hard to follow or no live run | Not presented |
 | Others can use it | 0.75 | The audience can install and run it from the handout without help | Works with a little help | Install steps missing or broken | Can't be reused |
 | Handout `docs/teaching.md` | 0.5 | All five parts, accurate and concise, transcript linked | One part missing or thin | Several parts missing | No handout |
-| Timing | 0.5 | Within 15 minutes; every member has a part | Within a minute or two | More than two minutes over or under | Not presented |
-| Questions | 0.5 | Direct, honest answers, including about limitations | Most answered well | Vague answers | Can't answer |
-| **Total** | **4** | | | | |
+| Timing | 0.25 | Within 15 minutes; every member has a part | Within a minute or two | More than two minutes over or under | Not presented |
+| Questions | 0.25 | Direct, honest answers, including about limitations | Most answered well | Vague answers | Can't answer |
+| **Total** | **3** | | | | |
 
 Each criterion is scored at one level: **Excellent** earns all its points, **Good** three quarters, **Developing** half, **Missing** none. Points are percentage points of the course grade.
 

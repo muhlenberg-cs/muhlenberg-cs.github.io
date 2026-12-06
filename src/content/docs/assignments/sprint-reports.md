@@ -34,6 +34,7 @@ Sprint 0 (weeks 1–3) has a checklist in `docs/SPRINTS.md` instead of a report.
 
 - Copy `sprints/sprint-template.md` to `sprints/sprint-N.md`, fill it in, and merge it through a PR. Submit the link to the file on `main` in Canvas.
 - Sections (from the template): dates, milestone and one-sentence sprint goal; roles; planned vs done (issue, owner, points, status, PR, transcript); what you shipped; blockers and risks; retrospective (what went well, what didn't and why, where the agent helped most and where it got it wrong, last sprint's action items, next sprint's action items with owners); contributions.
+- **Research element status:** one line in every report, linking `docs/research.md`: where each borrowed element stands (planned, spiked, built, evaluated, or dropped and why).
 - **Every claim links** to an issue, PR, commit or transcript. You may cite or paste from your team's sprint tracker report (the `sprint-progress` branch).
 
 ### Mid-semester progress report
@@ -42,9 +43,10 @@ Sprint 0 (weeks 1–3) has a checklist in `docs/SPRINTS.md` instead of a report.
 
 1. **Progress against the proposal:** which stories and sprint goals are done, with links; what the app can do now.
 2. **What changed and why:** scope, architecture, tools or roles that differ from the proposal.
-3. **Risks:** the proposal's risks revisited (happened, retired, still open) and any new ones.
-4. **Plan to the end:** what Sprints 3–6 will deliver, what the week 11 demo will show, and what you'll cut first if time runs short.
-5. **Working with agents so far:** what works for your team, what doesn't, with one or two transcript links.
+3. **Research status:** where the paper A element stands, from `docs/research.md`, with links to its issues and PRs, and the paper B method you'll use to evaluate the project.
+4. **Risks:** the proposal's risks revisited (happened, retired, still open) and any new ones.
+5. **Plan to the end:** what Sprints 3–6 will deliver, what the week 11 demo will show, and what you'll cut first if time runs short.
+6. **Working with agents so far:** what works for your team, what doesn't, with one or two transcript links.
 
 ## How it's graded
 
@@ -67,7 +69,7 @@ Story points are **never graded**: they measure size, not effort. The sprint tra
 
 | Criterion | Points | Excellent | Good | Developing | Missing |
 |:-----------------|------:|:-------------------|:-------------------|:-------------------|:-------------------|
-| Progress against the proposal | 0.75 | Every proposal promise accounted for, with links to issues, PRs and the running app | Most promises covered, some without evidence | Vague progress claims | Missing |
+| Progress against the proposal | 0.75 | Every proposal promise accounted for, including the research element's status, with links to issues, PRs and the running app | Most promises covered, some without evidence | Vague progress claims | Missing |
 | What changed and why | 0.5 | Each change explained with its reason | Changes listed, reasons thin | Changes hidden or unexplained | Missing |
 | Risks | 0.5 | Proposal risks revisited; new risks with an action each | Risks listed without actions | Generic risks | Missing |
 | Plan to the end | 0.5 | Realistic Sprint 3–6 plan, week 11 demo defined, a cut list | Plan present but optimistic or general | Unrealistic or vague | Missing |

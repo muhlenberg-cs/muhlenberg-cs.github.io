@@ -7,16 +7,16 @@ description: "A research-style poster of your project, presented in a gallery wa
 
 ## What and why
 
-Your team makes one research-style poster of the project and presents it in a gallery walk. A poster has to explain the project to someone walking past in two minutes, and hold up to ten minutes of questions from someone who stays. The feedback you get feeds straight into the final paper and final presentation.
+Your team makes one research-style poster of the project and presents it in a gallery walk. A poster has to explain the project to someone walking past in two minutes, and hold up to ten minutes of questions from someone who stays. The feedback cards you get feed straight into the final paper and final presentation.
 
 ## Who
 
-Team. At the gallery walk, half the team presents at the poster while the other half visits other posters, then you swap.
+Team. The gallery walk runs in two rounds: in each, half the team presents at the poster while the other half visits other posters, then you swap.
 
 ## When
 
 - **Week 14, Thursday [DATE]:** bring a draft (printed or on screen) for feedback.
-- **Week 15, Thursday [DATE], in class:** gallery walk. Poster PDF in Canvas by the start of class. Printing deadline: [DATE].
+- **Week 15, Thursday [DATE], in class:** gallery walk, two rounds, 45 minutes in all. The instructor scores each poster with the rubric below; visitors leave feedback cards. Poster PDF in Canvas by the start of class. Printing deadline: [DATE].
 
 ## What to hand in
 
@@ -27,7 +27,7 @@ The poster shows:
 - **title, team members, course**, and a QR code or link to the repo;
 - **the problem and users**, in a sentence or two;
 - **what you built**: an architecture diagram and one or two screenshots;
-- **results**: what works, test or evaluation results, numbers where you have them;
+- **results**: what works, test or evaluation results, numbers where you have them, and the **Quest R2 results table** (the result you reproduced from paper B, what matched and what didn't);
 - **how it was built**: sprints, tests and CI, and how you worked with agents, with one short transcript excerpt or a fact from your transcripts (for example, "the agent's first version of X failed these tests");
 - **limitations and next steps**.
 

@@ -1,9 +1,9 @@
 ---
 title: "Presentation 3: Technical, with a transcript walk-through"
-description: "Teach one technical part of your project and walk through a real agent transcript behind it."
+description: "Teach one technical part of your project in 8 minutes and walk through a real agent transcript behind it."
 ---
 
-**Team · 6% of the course grade · Week 8 Tuesday or Thursday**
+**Team · 4% of the course grade · Week 8 Thursday**
 
 ## What and why
 
@@ -15,9 +15,9 @@ Team. Some members may focus on preparing the technical content and others on de
 
 ## When
 
-- **Week 8, Tuesday [DATE]:** teams 1–2. **Week 8, Thursday [DATE]:** teams 3–4. Order announced in Week 7.
-- 20 minutes of presentation, then 5 minutes of questions.
-- Slides in Canvas before your session.
+- **Week 8, Thursday [DATE]:** all teams, in one session. Order announced in Week 7.
+- 8 minutes of presentation, then 3 minutes of questions, and a minute to change over (12-minute slots).
+- Slides in Canvas before class.
 
 ## What to hand in
 
@@ -25,37 +25,37 @@ Team. Some members may focus on preparing the technical content and others on de
 
 ### What counts as "technical"
 
-Pick one or two of these, not everything. Depth over breadth.
+Pick one or two of these, not everything. Depth over breadth: with eight minutes, one is usually better.
 
 - **Applications:** architecture (frontend/backend, APIs), data model or database design, a key algorithm or piece of logic.
 - **Data-driven projects:** data collection and labelling, features and representation, model choice and why.
 - **Systems and tools:** the core pipeline or workflow (use a flowchart), a hard implementation problem and how you solved it.
 
-### Structure (20 minutes)
+### Structure (8 minutes)
 
-1. **Context (2–3 min).** The problem, and which component you'll focus on.
-2. **Technical deep dive (10–12 min).** The concepts needed to understand it; short, highlighted code excerpts (not whole files; a tool like Ray.so makes them readable); how and why it works. Ask yourself: *what would someone need to know to rebuild this?*
-3. **Transcript walk-through (2–3 min, inside the deep dive).** One agent session that produced part of this component:
+1. **Context (about 1 min).** The problem, and which component you'll focus on.
+2. **Technical deep dive (4–5 min).** The concepts needed to understand it; short, highlighted code excerpts (not whole files; a tool like Ray.so makes them readable); how and why it works. Ask yourself: *what would someone need to know to rebuild this?*
+3. **Transcript walk-through (about 2 min, inside the deep dive).** One agent session that produced part of this component:
     - what you asked, and what context the agent had (AGENTS.md, a spec, a plan);
     - the two or three steps that mattered: a command it ran, an edit you approved or rejected, a mistake it made;
     - how you checked the result, and what you changed afterwards.
 
     Show the steps from the transcript itself, not the whole log and not from memory.
-4. **Demonstration (5–6 min).** The component working, tied explicitly to the concepts you explained. Show an edge case or a limitation.
-5. **Wrap-up (1–2 min).** Key takeaways and what you'd improve.
+4. **Demonstration (about 2 min).** The component working, tied explicitly to the concepts you explained. Show an edge case or a limitation.
+5. **Wrap-up (under 1 min).** Key takeaways and what you'd improve.
 
 ## How it's graded
 
 | Criterion | Points | Excellent | Good | Developing | Missing |
 |:-----------------|------:|:-------------------|:-------------------|:-------------------|:-------------------|
-| Focus and scope | 0.75 | One or two meaningful technical elements; focus held throughout | Relevant elements; focus drifts a little | Too broad or unclear focus | No technical focus |
-| Technical depth and code | 1.25 | Concepts, design decisions and implementation explained; well-chosen code excerpts explained line by line where it matters | Solid, with minor gaps; code relevant but explanations thin in places | Surface-level; code shown but not explained | Missing or code dumps |
-| Transcript walk-through | 1.25 | The key steps, the agent's context, your approvals and rejections, and how you verified the result, all shown from the transcript | Right steps shown; context or verification thin | Transcript shown but steps lack reasons, or miss the ones that mattered | Missing, or a raw log dump |
-| Demonstration | 0.75 | Demo shows the component and connects directly to the explanation | Relevant demo, weak connection | Demo limited or unrelated | No demo |
+| Focus and scope | 0.5 | One or two meaningful technical elements; focus held throughout | Relevant elements; focus drifts a little | Too broad or unclear focus | No technical focus |
+| Technical depth and code | 0.75 | Concepts, design decisions and implementation explained; well-chosen code excerpts explained line by line where it matters | Solid, with minor gaps; code relevant but explanations thin in places | Surface-level; code shown but not explained | Missing or code dumps |
+| Transcript walk-through | 0.75 | The key steps, the agent's context, your approvals and rejections, and how you verified the result, all shown from the transcript | Right steps shown; context or verification thin | Transcript shown but steps lack reasons, or miss the ones that mattered | Missing, or a raw log dump |
+| Demonstration | 0.5 | Demo shows the component and connects directly to the explanation | Relevant demo, weak connection | Demo limited or unrelated | No demo |
 | Clarity and organization | 0.5 | Easy to follow; the audience could learn from it | Mostly clear | Uneven, hard to follow in places | Disorganized |
-| Timing | 0.5 | 19–21 minutes; smooth transitions | Within 2 minutes of time | More than 2 minutes over or under | Not presented |
-| Questions | 1.0 | Several members answer directly and accurately, including about any step of the transcript | Most questions answered well | Vague answers, or one person answers everything | Members can't explain their own code or transcript |
-| **Total** | **6** | | | | |
+| Timing | 0.25 | 7–9 minutes; smooth transitions | Within 2 minutes of time | More than 2 minutes over or under | Not presented |
+| Questions | 0.75 | Several members answer directly and accurately, including about any step of the transcript | Most questions answered well | Vague answers, or one person answers everything | Members can't explain their own code or transcript |
+| **Total** | **4** | | | | |
 
 Each criterion is scored at one level: **Excellent** earns all its points, **Good** three quarters, **Developing** half, **Missing** none. Points are percentage points of the course grade. Each audience team asks at least one question; the instructor asks at least one about the transcript.
 

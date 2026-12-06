@@ -10,6 +10,8 @@ Teams run two-week sprints on GitHub. The full framework is `docs/SPRINTS.md` in
 - **The board's lanes are** Backlog → Ready → In Progress → In Review → Done. At most two items In Progress per person.
 - **Roles rotate each sprint:** trail boss, review lead, quality lead, demo lead (and docs lead in teams of five).
 - **Each sprint starts** with planning on Tuesday and **ends** with a review and retro on the last Thursday. The sprint report (`sprints/sprint-N.md`) is due that night.
+- **Sprint review days** are a 5-minute review per team, live from `main`, then a 10-minute retro inside your team. **Other Thursdays end with a ship-it round:** each team shows one merged pull request in 60 seconds.
+- **Research moves every sprint:** at least one issue labeled `research` should move a paper element forward, and `docs/research.md` keeps the map. Each sprint report has a research element status line.
 
 ## The sprint tracker
 

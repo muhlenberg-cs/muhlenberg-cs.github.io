@@ -1,13 +1,13 @@
 ---
 title: "Project proposal"
-description: "A 2–4 page ACM-format plan: problem, users, stories, scope, architecture, risks and license."
+description: "A 2–4 page ACM-format plan: problem, users, the research element from your seed paper, stories, scope, architecture, risks and license."
 ---
 
 **Team · 5% of the course grade · Due Week 3 Thursday, 11:59 pm**
 
 ## What and why
 
-The proposal is your team's plan for the semester, written as a short ACM-format paper. It turns the pitch into decisions: the problem and users, the first user stories, what is in and out of scope, a first architecture, the risks, and the license. It is also the baseline the [mid-semester progress report](/assignments/sprint-reports/) measures you against, so make promises you can check.
+The proposal is your team's plan for the semester, written as a short ACM-format paper. It turns the pitch into decisions: the problem and users, what you borrow from your seed paper, the first user stories, what is in and out of scope, a first architecture, the risks, and the license. It is also the baseline the [mid-semester progress report](/assignments/sprint-reports/) measures you against, so make promises you can check.
 
 ## Who
 
@@ -28,13 +28,14 @@ Team. Write it together; every member should be able to explain every section.
 1. **Title and abstract.** A specific title; a 150–200 word abstract: problem, solution, expected outcome.
 2. **Problem and users.** Background, who has the problem, and why it matters. What did you learn from talking to a user?
 3. **Related work.** At least three existing products, systems or papers, and the gap your project fills.
-4. **User stories and scope.** Five or more user stories with acceptance criteria ("As a … I want … so that …"). A clear **in scope / out of scope** list, and what the week 11 demo will show.
-5. **Architecture diagram.** A diagram of the main parts and how data flows between them, plus the languages, frameworks, data and services you'll use. Excalidraw is fine.
-6. **Risks.** The three biggest risks (technical, data, people, time) and how you'll find out early whether each one is real.
-7. **Plan and roles.** What each sprint aims to deliver (Sprints 1–6), and who leads what at the start.
-8. **License and ownership.** The license you chose and why (see below).
-9. **Links.** The first spec in `specs/`, your `AGENTS.md`, and the repo.
-10. **References** in ACM style.
+4. **Research element.** What your team borrows from paper A, your seed paper (see the [paper review](/assignments/paper-review/)): the idea, algorithm or design pattern, where it goes in your architecture, and how you'll know it works (a test, a measurement or a comparison). Start `docs/research.md` with the element and its status, `planned`.
+5. **User stories and scope.** Five or more user stories with acceptance criteria ("As a … I want … so that …"). A clear **in scope / out of scope** list, and what the week 11 demo will show.
+6. **Architecture diagram.** A diagram of the main parts and how data flows between them, plus the languages, frameworks, data and services you'll use. Excalidraw is fine.
+7. **Risks.** The three biggest risks (technical, data, people, time) and how you'll find out early whether each one is real.
+8. **Plan and roles.** What each sprint aims to deliver (Sprints 1–6), and who leads what at the start.
+9. **License and ownership.** The license you chose and why (see below).
+10. **Links.** The first spec in `specs/`, your `AGENTS.md`, `docs/research.md`, and the repo.
+11. **References** in ACM style.
 
 ### Choosing a license
 
@@ -52,7 +53,7 @@ Every member also signs the project licensing and ownership agreement (form link
 | Criterion | Points | Excellent | Good | Developing | Missing |
 |:-----------------|------:|:-------------------|:-------------------|:-------------------|:-------------------|
 | Problem, users and abstract | 0.75 | Specific problem and users, with evidence; abstract summarizes problem, solution and outcome | Clear, with minor gaps | Vague problem or users; weak abstract | Missing |
-| Related work | 0.75 | Three or more relevant works, analysed; a clear gap your project fills | Three works, summarized more than analysed | Fewer than three, or no gap identified | Missing |
+| Related work and research element | 0.75 | Three or more relevant works, analysed; a clear gap your project fills; the paper A element named, with where it goes and how you'll know it works | Three works, summarized more than analysed; research element general | Fewer than three, no gap identified, or research element vague | Missing |
 | User stories and scope | 0.75 | Five or more stories with testable acceptance criteria; clear in/out of scope; week 11 demo defined | Stories present; some criteria not testable | Few stories or scope unclear | Missing |
 | Architecture and approach | 1.0 | Clear diagram; parts, data flow and technologies justified; technical challenges named | Diagram and stack present; some choices unexplained | Sketchy or inconsistent with the stories | Missing |
 | Risks, plan and roles | 0.75 | Real risks, each with an early test; a sprint-by-sprint plan; balanced roles | Risks and plan present but general | Generic risks or an unrealistic plan | Missing |
