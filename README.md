@@ -13,4 +13,6 @@ npm run build     # also checks every internal link
 - Videos: `public/videos/<ID>.mp4` with `<ID>.vtt` captions. A page shows its video with `<TutorialVideo id="A1" title="…" />`, and until the file exists it shows a short placeholder.
 - The course spec these pages follow is `course/COURSE-2027.md` in the instructor's course repo.
 
+- CSI 240 schematic viewer: a standalone static page at `public/csi240/schematic/` (served at `/csi240/schematic/`, not in the Starlight sidebar). After editing it, run `node scripts/csi240-schematic/check-official.mjs` (all 28 official tests should pass) and bump the `?v=` numbers in `index.html` and `viewer.js` so browsers fetch the new files. `scripts/csi240-schematic/gen-official-tests.py <nand2tetris/projects>` rebuilds the bundled stubs and tests.
+
 Never commit student names, rosters or grades here.

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Schematic viewer · CSI 240</title>
+  <meta name="description" content="Paste nand2tetris HDL and see your chip drawn as a circuit. Step the inputs, tick the clock, and find the failing test row." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 8h9a8 8 0 0 1 0 16H6z' fill='none' stroke='%23ef5a1f' stroke-width='2.5'/%3E%3Cpath d='M1 12h5M1 20h5M23 16h8' stroke='%23ef5a1f' stroke-width='2.5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css?v=9" />
+  <script src="vendor/elk.bundled.js"></script>
+  <script type="module" src="viewer.js?v=9"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="course">CSI 240</span>
+      <h1>Schematic viewer</h1>
+    </div>
+    <p class="tagline">Paste your HDL to see the circuit. Change inputs, step the clock, and find the test row that fails.</p>
+    <div class="top-actions">
+      <button class="ghost" id="helpBtn" type="button">How it works</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="pane editor-pane" aria-label="HDL editor">
+      <div class="pane-bar">
+        <label class="select">
+          <span class="sr-only">Load an example or stub</span>
+          <select id="exampleSelect">
+            <option value="">Load…</option>
+          </select>
+        </label>
+        <button id="openBtn" type="button">Open files…</button>
+        <input id="fileInput" type="file" accept=".hdl,.tst,.cmp" multiple hidden />
+        <button class="ghost" id="shareBtn" type="button" title="Copy a link that contains this HDL">Copy link</button>
+      </div>
+      <div class="editor">
+        <pre class="gutter" id="gutter" aria-hidden="true"></pre>
+        <textarea id="hdl" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="HDL source"></textarea>
+      </div>
+      <div class="messages" id="messages" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="pane canvas-pane" aria-label="Circuit">
+      <div class="pane-bar canvas-bar">
+        <div class="chip-title" id="chipTitle">—</div>
+        <div class="clock" id="clockBar" hidden>
+          <span class="time" id="timeLabel" title="Clock time. 3+ means after tick, before tock.">time 0</span>
+          <button id="tickBtn" type="button" title="First half of the clock cycle: clocked chips read their inputs">Tick</button>
+          <button id="tockBtn" type="button" title="Second half: clocked chips show their new values">Tock</button>
+          <button id="cycleBtn" type="button" class="accent" title="Tick, then tock">Step</button>
+          <button id="resetBtn" type="button" class="ghost" title="Clear the clock and every saved value">Reset</button>
+        </div>
+        <div class="view-tools">
+          <div class="seg" role="radiogroup" aria-label="Number format">
+            <button type="button" data-radix="dec" class="on" role="radio" aria-checked="true">dec</button>
+            <button type="button" data-radix="hex" role="radio" aria-checked="false">hex</button>
+            <button type="button" data-radix="bin" role="radio" aria-checked="false">bin</button>
+          </div>
+          <label class="check"><input type="checkbox" id="rippleChk" checked /> Ripple</label>
+          <button class="ghost icon" id="zoomOut" type="button" aria-label="Zoom out">−</button>
+          <button class="ghost icon" id="zoomIn" type="button" aria-label="Zoom in">+</button>
+          <button class="ghost" id="fitBtn" type="button">Fit</button>
+        </div>
+      </div>
+      <div class="banner" id="rowBanner" hidden></div>
+      <div class="canvas" id="canvas">
+        <svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Circuit diagram">
+          <g id="viewport"></g>
+        </svg>
+        <div class="empty" id="empty">
+          <p>Your circuit will appear here.</p>
+          <p class="muted">Paste a chip into the editor, or choose <b>Load… → Majority</b> to see an example.</p>
+        </div>
+        <div class="tip" id="tip" hidden></div>
+        <div class="pop" id="pop" hidden></div>
+      </div>
+    </section>
+
+    <section class="pane test-pane" aria-label="Test results">
+      <div class="pane-bar">
+        <div class="test-title" id="testTitle">Test</div>
+        <div class="test-actions">
+          <button id="runBtn" type="button" class="accent">Run test</button>
+          <button class="ghost" id="nextFailBtn" type="button" hidden>Next failing row</button>
+          <button class="ghost" id="clearTestBtn" type="button" hidden>Use official test</button>
+        </div>
+      </div>
+      <div class="test-summary" id="testSummary"></div>
+      <div class="test-table-wrap" id="testWrap" tabindex="0" aria-label="Test rows. Use the arrow keys to move between rows.">
+        <table class="test-table" id="testTable"></table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    Everything runs in your browser; nothing you paste is uploaded.
+    Parts run as the built-in chips, so the drawing checks one chip at a time.
+    Grading still uses the official Hardware Simulator.
+    Stubs and tests from <a href="https://www.nand2tetris.org">nand2tetris.org</a> (CC BY-NC-SA 3.0); layout by <a href="https://eclipse.dev/elk/">ELK</a> (EPL-2.0).
+  </footer>
+
+  <dialog id="help">
+    <h2>How it works</h2>
+    <ol>
+      <li><b>Paste or open your HDL.</b> Use <i>Open files…</i> or drop a <code>.hdl</code> file anywhere on the page. The drawing updates as you type.</li>
+      <li><b>Change the inputs.</b> Click an input on the left side of the drawing. One-bit inputs flip between 0 and 1. Buses open a box where you type a number or flip single bits.</li>
+      <li><b>Read the wires.</b> Orange wires carry 1; grey wires carry 0. Thick wires are buses, labeled with their value. Hover over any wire or part to see its name and value.</li>
+      <li><b>Step the clock.</b> Chips with a DFF, Bit, Register, PC or RAM get <i>Tick</i>, <i>Tock</i> and <i>Step</i> buttons. Saved values show inside the part.</li>
+      <li><b>Run the test.</b> Project chips use the official <code>.tst</code> and <code>.cmp</code> files. Click a row to see the circuit at that moment. Wrong outputs are marked in red with the value the test expected.</li>
+      <li><b>Click a part</b> to jump to its line in the HDL.</li>
+    </ol>
+    <p class="muted">You can also open your own <code>.tst</code> and <code>.cmp</code> files, for example for a homework chip.</p>
+    <form method="dialog"><button class="accent">Got it</button></form>
+  </dialog>
+</body>
+</html>

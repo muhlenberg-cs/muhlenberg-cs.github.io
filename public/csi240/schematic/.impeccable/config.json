@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/csi240/schematic/index.html"
+        ],
+        "createdAt": "2026-12-08T06:05:23.333Z",
+        "reason": "Claude: matches the warm-paper hairline style the user approved for the CSI 240 lecture slides (2026-10-11)"
+      }
+    ]
+  }
+}

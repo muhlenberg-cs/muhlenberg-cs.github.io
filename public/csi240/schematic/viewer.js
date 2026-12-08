@@ -1,0 +1,1176 @@
+// CSI 240 schematic viewer: UI, layout (ELK) and SVG drawing.
+import { parseHDL, compile, Sim, runTest, HDLError } from "./hdl-core.js?v=9"
+import { OFFICIAL } from "./official-tests.js?v=9"
+import { DEMOS } from "./demos.js?v=9"
+
+const $ = (id) => document.getElementById(id)
+const SVGNS = "http://www.w3.org/2000/svg"
+const MASK = (w) => (w >= 32 ? 0xffffffff : (1 << w) - 1)
+const CHAR = 6.7 // approx width of an 11px mono character
+const elk = new ELK()
+
+const ui = {
+  hdl: $("hdl"), gutter: $("gutter"), messages: $("messages"), svg: $("svg"), vp: $("viewport"),
+  canvas: $("canvas"), empty: $("empty"), tip: $("tip"), pop: $("pop"), chipTitle: $("chipTitle"),
+  clockBar: $("clockBar"), timeLabel: $("timeLabel"), banner: $("rowBanner"),
+  testTitle: $("testTitle"), testSummary: $("testSummary"), testTable: $("testTable"), testWrap: $("testWrap"),
+}
+
+const st = {
+  net: null, sim: null, sig: "", layout: null, els: null,
+  radix: "dec", ripple: true,
+  test: null, // {tst, cmp, label, kind: 'official'|'file'|'demo'}
+  fileTest: null, // user-opened {tst, cmp, name}
+  result: null, selRow: -1,
+  view: { x: 0, y: 0, k: 1 },
+  timers: [], gen: 0,
+  lastErrorLine: null,
+}
+
+/* ================================================================== */
+/* Number formatting                                                  */
+/* ================================================================== */
+
+function fmt(v, w, radix = st.radix) {
+  v = v & MASK(w)
+  if (w === 1) return String(v)
+  if (radix === "bin") return v.toString(2).padStart(w, "0")
+  if (radix === "hex") return "0x" + v.toString(16).toUpperCase().padStart(Math.ceil(w / 4), "0")
+  if (w === 16 && v & 0x8000) return String(v - 0x10000)
+  return String(v)
+}
+function allFormats(v, w) {
+  if (w === 1) return String(v & 1)
+  const lines = [`dec ${fmt(v, w, "dec")}`, `hex ${fmt(v, w, "hex")}`, `bin ${fmt(v, w, "bin")}`]
+  return lines.join("\n")
+}
+function parseNum(str, w) {
+  const s = str.trim().replace(/_/g, "")
+  let v
+  if (/^-?\d+$/.test(s)) v = parseInt(s, 10)
+  else if (/^0x[0-9a-f]+$/i.test(s)) v = parseInt(s.slice(2), 16)
+  else if (/^0b[01]+$/i.test(s)) v = parseInt(s.slice(2), 2)
+  else if (/^[01]+$/.test(s) && s.length === w) v = parseInt(s, 2)
+  else return null
+  return v & MASK(w)
+}
+
+/* ================================================================== */
+/* Part geometry: size, port positions, and how to draw it             */
+/* ================================================================== */
+
+const GATE_SHAPES = new Set(["and", "nand", "or", "xor", "not"])
+
+function geometry(part) {
+  const def = part.def
+  const shape = def.shape
+  const ins = def.inputs.map((p) => p[0])
+  const outs = def.outputs.map((p) => p[0])
+  const P = {}
+  if (shape === "not") {
+    P.in = { x: 0, y: 12, side: "WEST" }
+    P.out = { x: 32, y: 12, side: "EAST" }
+    return { w: 32, h: 24, ports: P, shape }
+  }
+  if (shape === "and" || shape === "nand" || shape === "or" || shape === "xor") {
+    const w = shape === "nand" ? 46 : shape === "xor" ? 46 : 40
+    P.a = { x: 0, y: 9, side: "WEST" }
+    P.b = { x: 0, y: 27, side: "WEST" }
+    P.out = { x: w, y: 18, side: "EAST" }
+    return { w, h: 36, ports: P, shape }
+  }
+  if (shape === "mux") {
+    const data = ins.filter((n) => n !== "sel")
+    const gap = data.length > 2 ? 15 : 20
+    const h = Math.max(58, data.length * gap + 26)
+    const w = data.length > 2 ? 40 : 36
+    data.forEach((n, i) => (P[n] = { x: 0, y: 14 + i * gap + (data.length > 2 ? 0 : 0), side: "WEST" }))
+    P.sel = { x: w / 2, y: h - 5, side: "SOUTH" }
+    P.out = { x: w, y: h / 2, side: "EAST" }
+    return { w, h, ports: P, shape, data }
+  }
+  if (shape === "dmux") {
+    const gap = outs.length > 2 ? 15 : 20
+    const h = Math.max(58, outs.length * gap + 26)
+    const w = outs.length > 2 ? 40 : 36
+    P.in = { x: 0, y: h / 2, side: "WEST" }
+    P.sel = { x: w / 2, y: h - 5, side: "SOUTH" }
+    outs.forEach((n, i) => (P[n] = { x: w, y: 14 + i * gap, side: "EAST" }))
+    return { w, h, ports: P, shape, data: outs }
+  }
+  // labelled box (also DFF)
+  const head = 22
+  const row = 17
+  const lin = Math.max(...ins.map((n) => n.length), 0)
+  const lout = Math.max(...outs.map((n) => n.length), 0)
+  const stateLine = def.clocked ? 16 : 0
+  const w = Math.max(64, part.chip.length * 7.2 + 20, (lin + lout) * 6.2 + 34, def.clocked ? 92 : 0)
+  const n = Math.max(ins.length, outs.length)
+  const h = head + n * row + 6 + stateLine
+  ins.forEach((p, i) => (P[p] = { x: 0, y: head + row / 2 + i * row + (n - ins.length) * row / 2, side: "WEST" }))
+  outs.forEach((p, i) => (P[p] = { x: w, y: head + row / 2 + i * row + (n - outs.length) * row / 2, side: "EAST" }))
+  return { w, h, ports: P, shape: "box" }
+}
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVGNS, tag)
+  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) e.setAttribute(k, v)
+  if (parent) parent.appendChild(e)
+  return e
+}
+function text(parent, x, y, str, attrs = {}) {
+  const t = el("text", { x, y, ...attrs }, parent)
+  t.textContent = str
+  return t
+}
+
+function drawPart(g, part, geo) {
+  const { w, h, shape } = geo
+  g.classList.add("gate")
+  if (shape === "and" || shape === "nand") {
+    el("path", { class: "body", d: `M0.5 0.5 H20 A17.5 17.5 0 0 1 20 35.5 H0.5 Z` }, g)
+    if (shape === "nand") el("circle", { class: "bubble", cx: 41.5, cy: 18, r: 3.5 }, g)
+  } else if (shape === "or" || shape === "xor") {
+    const o = shape === "xor" ? 6 : 0
+    el("path", { class: "body", d: `M${o} 0.5 Q${o + 24} 0.5 ${o + 40} 18 Q${o + 24} 35.5 ${o} 35.5 Q${o + 9} 18 ${o} 0.5 Z` }, g)
+    if (shape === "xor") el("path", { class: "stub", d: `M0 0.5 Q9 18 0 35.5` }, g)
+    el("path", { class: "stub", d: `M0 9 H${o + 4.2} M0 27 H${o + 4.2}` }, g)
+  } else if (shape === "not") {
+    el("path", { class: "body", d: `M0.5 1 L24 12 L0.5 23 Z` }, g)
+    el("circle", { class: "bubble", cx: 27.5, cy: 12, r: 3.5 }, g)
+  } else if (shape === "mux") {
+    el("path", { class: "body", d: `M0.5 0.5 L${w - 0.5} 10 L${w - 0.5} ${h - 10} L0.5 ${h - 0.5} Z` }, g)
+    geo.data.forEach((n) => {
+      const p = geo.ports[n]
+      text(g, 4, p.y + 3.5, geo.data.length > 2 ? n : n === "a" ? "0" : "1", { class: "glyph" })
+    })
+    text(g, w / 2, h - 11, "sel", { class: "glyph", "text-anchor": "middle" })
+  } else if (shape === "dmux") {
+    el("path", { class: "body", d: `M0.5 10 L${w - 0.5} 0.5 L${w - 0.5} ${h - 0.5} L0.5 ${h - 10} Z` }, g)
+    geo.data.forEach((n) => {
+      const p = geo.ports[n]
+      text(g, w - 4, p.y + 3.5, n, { class: "glyph", "text-anchor": "end" })
+    })
+    text(g, w / 2, h - 11, "sel", { class: "glyph", "text-anchor": "middle" })
+  } else {
+    el("rect", { class: "body", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx: 4 }, g)
+    text(g, w / 2, 15, part.chip, { class: "title", "text-anchor": "middle" })
+    el("line", { x1: 0.5, x2: w - 0.5, y1: 21.5, y2: 21.5, stroke: "var(--hair)" }, g)
+    for (const [n] of part.def.inputs) {
+      const p = geo.ports[n]
+      text(g, 6, p.y + 3.5, n, { class: "pinl" })
+    }
+    for (const [n] of part.def.outputs) {
+      const p = geo.ports[n]
+      text(g, w - 6, p.y + 3.5, n, { class: "pinl", "text-anchor": "end" })
+    }
+    if (part.def.clocked) {
+      // clock marker on the bottom edge
+      el("path", { class: "stub", d: `M${w / 2 - 6} ${h - 0.5} L${w / 2} ${h - 7} L${w / 2 + 6} ${h - 0.5}` }, g)
+    }
+  }
+  if (part.def.clocked) {
+    const s = text(g, shape === "box" ? w / 2 : w / 2, h - 11, "", { class: "state", "text-anchor": "middle" })
+    if (shape !== "box") s.setAttribute("y", h + 13)
+    return { state: s }
+  }
+  return {}
+}
+
+/* ================================================================== */
+/* Build the ELK graph from the netlist                                */
+/* ================================================================== */
+
+function ioSize(name, width, isInput) {
+  const nameW = name.length * CHAR + 4 + (width > 1 ? String(width).length * 6 + 6 : 0)
+  const valW = width === 1 ? 20 : Math.max(48, (width === 16 ? 6 : Math.ceil(width / 3) + 2) * CHAR + 12)
+  return { w: Math.ceil(nameW + valW + 22), h: 26, valW, nameW }
+}
+
+function buildGraph(net) {
+  const children = []
+  const edges = []
+  const meta = new Map()
+  const geos = new Map()
+  const io = new Map()
+  const consts = new Map()
+  let ei = 0
+
+  for (const p of net.inputs) {
+    const s = ioSize(p.name, p.width, true)
+    io.set(`in:${p.name}`, { ...s, name: p.name, width: p.width, kind: "in" })
+    children.push({
+      id: `in:${p.name}`, width: s.w, height: s.h,
+      ports: [{ id: `in:${p.name}.o`, x: s.w, y: s.h / 2, width: 0, height: 0, layoutOptions: { "elk.port.side": "EAST" } }],
+      layoutOptions: { "elk.portConstraints": "FIXED_POS", "elk.layered.layering.layerConstraint": "FIRST" },
+    })
+  }
+  for (const part of net.parts) {
+    const geo = geometry(part)
+    geos.set(part.id, geo)
+    children.push({
+      id: part.id, width: geo.w, height: geo.h,
+      ports: Object.entries(geo.ports).map(([n, p]) => ({
+        id: `${part.id}.${n}`, x: p.x, y: p.y, width: 0, height: 0, layoutOptions: { "elk.port.side": p.side },
+      })),
+      layoutOptions: { "elk.portConstraints": "FIXED_POS" },
+    })
+  }
+  for (const p of net.outputs) {
+    const s = ioSize(p.name, p.width, false)
+    io.set(`out:${p.name}`, { ...s, name: p.name, width: p.width, kind: "out" })
+    children.push({
+      id: `out:${p.name}`, width: s.w, height: s.h,
+      ports: [{ id: `out:${p.name}.i`, x: 0, y: s.h / 2, width: 0, height: 0, layoutOptions: { "elk.port.side": "WEST" } }],
+      layoutOptions: { "elk.portConstraints": "FIXED_POS", "elk.layered.layering.layerConstraint": "LAST" },
+    })
+  }
+
+  const sliceText = (name, lo, hi, full) => (lo === 0 && hi === full - 1 ? null : `${name}[${lo}${hi !== lo ? ".." + hi : ""}]`)
+
+  for (const part of net.parts) {
+    for (const l of part.ins) {
+      const pinW = part.def.inMap[l.pin]
+      const bits = l.phi - l.plo + 1
+      const dstLabel = sliceText(l.pin, l.plo, l.phi, pinW)
+      let source
+      const m = { bits, dst: part.id, dstPin: l.pin, dstLabel, srcLabel: null }
+      if (l.const !== undefined) {
+        const kid = `k${consts.size}`
+        consts.set(kid, { value: l.const, bits, label: l.const ? "true" : "false" })
+        children.push({
+          id: kid, width: 34, height: 16,
+          ports: [{ id: `${kid}.o`, x: 34, y: 8, width: 0, height: 0, layoutOptions: { "elk.port.side": "EAST" } }],
+          layoutOptions: { "elk.portConstraints": "FIXED_POS" },
+        })
+        source = `${kid}.o`
+        Object.assign(m, { kind: "const", value: l.const })
+      } else {
+        const s = net.signals.get(l.sig)
+        if (s.kind === "in") {
+          source = `in:${s.name}.o`
+          Object.assign(m, { kind: "in", sig: s.name, slo: l.slo, srcLabel: sliceText(s.name, l.slo, l.shi, s.width) })
+        } else {
+          const d = s.driver
+          source = `${d.part}.${d.pin}`
+          const dpw = net.parts.find((p) => p.id === d.part).def.outMap[d.pin]
+          Object.assign(m, { kind: "wire", sig: s.name, srcLabel: sliceText(d.pin, d.plo, d.phi, dpw) })
+        }
+      }
+      const id = `e${ei++}`
+      meta.set(id, m)
+      edges.push({ id, sources: [source], targets: [`${part.id}.${l.pin}`] })
+    }
+    for (const l of part.outs) {
+      const s = net.signals.get(l.sig)
+      if (s.kind !== "out") continue
+      const pinW = part.def.outMap[l.pin]
+      const id = `e${ei++}`
+      meta.set(id, {
+        kind: "out", sig: s.name, part: part.id, pin: l.pin, plo: l.plo, bits: l.phi - l.plo + 1,
+        srcLabel: sliceText(l.pin, l.plo, l.phi, pinW), dstLabel: sliceText(s.name, l.slo, l.shi, s.width),
+      })
+      edges.push({ id, sources: [`${part.id}.${l.pin}`], targets: [`out:${s.name}.i`] })
+    }
+  }
+
+  const graph = {
+    id: "root",
+    layoutOptions: {
+      "elk.algorithm": "layered",
+      "elk.direction": "RIGHT",
+      "elk.edgeRouting": "ORTHOGONAL",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "54",
+      "elk.layered.spacing.edgeNodeBetweenLayers": "16",
+      "elk.layered.spacing.edgeEdgeBetweenLayers": "10",
+      "elk.spacing.nodeNode": "26",
+      "elk.spacing.edgeEdge": "10",
+      "elk.spacing.edgeNode": "14",
+      "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+      "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
+      "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
+      "elk.layered.unnecessaryBendpoints": "false",
+      "elk.padding": "[top=30,left=30,bottom=40,right=30]",
+    },
+    children,
+    edges,
+  }
+  return { graph, meta, geos, io, consts }
+}
+
+function signature(net) {
+  const parts = net.parts.map((p) => p.chip + "(" + [...p.ins, ...p.outs].map((l) => `${l.pin}${l.plo}.${l.phi}=${l.sig ?? l.const}${l.slo}.${l.shi}`).join(",") + ")")
+  return net.name + "|" + net.inputs.map((p) => p.name + p.width).join(",") + "|" + net.outputs.map((p) => p.name + p.width).join(",") + "|" + parts.join(";")
+}
+
+/* ================================================================== */
+/* Render                                                              */
+/* ================================================================== */
+
+function render(built, laid) {
+  const { meta, geos, io, consts } = built
+  ui.tip.hidden = true
+  ui.vp.replaceChildren()
+  const gEdges = el("g", { class: "edges" }, ui.vp)
+  const gTags = el("g", { class: "tags" }, ui.vp)
+  const gNodes = el("g", { class: "nodes" }, ui.vp)
+  const els = { edges: new Map(), ins: new Map(), outs: new Map(), parts: new Map(), consts: new Map() }
+  const nodeById = new Map(laid.children.map((c) => [c.id, c]))
+  let minX = Infinity, maxX = -Infinity
+
+  for (const e of laid.edges) {
+    const m = meta.get(e.id)
+    const g = el("g", { class: "edge" }, gEdges)
+    const sec = e.sections?.[0]
+    if (!sec) continue
+    const pts = [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint]
+    const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ")
+    const bus = m.bits > 1
+    const path = el("path", { class: "wire" + (bus ? " bus" : ""), d }, g)
+    const hit = el("path", { class: "wire-hit", d }, g)
+    const dots = (e.junctionPoints ?? []).map((p) => el("circle", { class: "dot", cx: p.x, cy: p.y, r: bus ? 3.4 : 2.6 }, g))
+    // slice labels near the ends
+    if (m.srcLabel) text(g, sec.startPoint.x + 5, sec.startPoint.y - 4, m.srcLabel, { class: "slice" })
+    if (m.dstLabel) text(g, sec.endPoint.x - 5, sec.endPoint.y - 4, m.dstLabel, { class: "slice", "text-anchor": "end" })
+    // value tag on buses: on the longest horizontal segment
+    let tag = null
+    if (bus) {
+      let best = null
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1]
+        if (Math.abs(a.y - b.y) < 0.5) {
+          const len = Math.abs(b.x - a.x)
+          if (!best || len > best.len) best = { len, x: (a.x + b.x) / 2, y: a.y }
+        }
+      }
+      if (best && best.len > 40) {
+        tag = el("g", { class: "bustag", transform: `translate(${best.x.toFixed(1)} ${best.y.toFixed(1)})` }, gTags)
+        tag._rect = el("rect", { x: -20, y: -8, width: 40, height: 16, rx: 3 }, tag)
+        tag._text = text(tag, 0, 3.5, "", { "text-anchor": "middle" })
+        tag._maxLen = best.len - 8
+      }
+    }
+    minX = Math.min(minX, sec.startPoint.x)
+    maxX = Math.max(maxX, sec.startPoint.x)
+    const rec = { g, path, dots, tag, meta: m, x: sec.startPoint.x, value: null }
+    els.edges.set(e.id, rec)
+    hit.addEventListener("pointerenter", (ev) => showEdgeTip(ev, rec))
+    hit.addEventListener("pointermove", moveTip)
+    hit.addEventListener("pointerleave", () => hideTip(rec))
+  }
+  els.minX = minX
+  els.maxX = maxX
+
+  for (const c of laid.children) {
+    const g = el("g", { transform: `translate(${c.x} ${c.y})` }, gNodes)
+    if (c.id.startsWith("in:") || c.id.startsWith("out:")) {
+      const info = io.get(c.id)
+      drawIO(g, c, info, els)
+    } else if (consts.has(c.id)) {
+      const k = consts.get(c.id)
+      g.classList.add("const")
+      el("rect", { x: 0.5, y: 0.5, width: c.width - 1, height: c.height - 1, rx: 3 }, g)
+      text(g, c.width / 2, 11.5, k.label, { "text-anchor": "middle" })
+    } else {
+      const part = st.net.parts.find((p) => p.id === c.id)
+      const geo = geos.get(c.id)
+      const refs = drawPart(g, part, geo)
+      els.parts.set(c.id, { g, part, ...refs })
+      g.addEventListener("pointerenter", (ev) => showPartTip(ev, part))
+      g.addEventListener("pointermove", moveTip)
+      g.addEventListener("pointerleave", () => hideTip())
+      g.addEventListener("click", (ev) => { ev.stopPropagation(); gotoLine(part.line) })
+    }
+  }
+  st.els = els
+  st.bounds = { w: laid.width, h: laid.height }
+}
+
+function drawIO(g, c, info, els) {
+  const isIn = info.kind === "in"
+  g.classList.add("io", isIn ? "input" : "output")
+  const w = c.width, h = c.height
+  el("rect", { class: "box", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx: 13 }, g)
+  const rec = { g, info }
+  const valW = info.valW
+  if (isIn) {
+    text(g, 11, 17, info.name, { class: "name" })
+    const vx = w - valW - 5
+    if (info.width === 1) {
+      rec.sw = el("rect", { class: "sw", x: vx, y: 4, width: valW, height: 18, rx: 9 }, g)
+      rec.txt = text(g, vx + valW / 2, 17, "0", { class: "swtxt", "text-anchor": "middle" })
+    } else {
+      rec.sw = el("rect", { class: "valbox", x: vx, y: 4, width: valW, height: 18, rx: 4 }, g)
+      rec.txt = text(g, vx + valW - 5, 17, "0", { class: "val", "text-anchor": "end" })
+      text(g, 11 + info.name.length * CHAR + 2, 10, String(info.width), { class: "slice" })
+    }
+    g.setAttribute("tabindex", "0")
+    g.setAttribute("role", "button")
+    g.setAttribute("aria-label", `Input ${info.name}${info.width > 1 ? ` (${info.width} bits)` : ""}`)
+    const act = (ev) => { ev.stopPropagation(); onInputClick(info, g) }
+    g.addEventListener("click", act)
+    g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); act(ev) } })
+    g.addEventListener("pointerdown", (ev) => ev.stopPropagation())
+    els.ins.set(info.name, rec)
+  } else {
+    const vx = 5
+    if (info.width === 1) {
+      rec.sw = el("rect", { class: "sw", x: vx, y: 4, width: valW, height: 18, rx: 9 }, g)
+      rec.txt = text(g, vx + valW / 2, 17, "0", { class: "swtxt", "text-anchor": "middle" })
+    } else {
+      rec.sw = el("rect", { class: "valbox", x: vx, y: 4, width: valW, height: 18, rx: 4 }, g)
+      rec.txt = text(g, vx + valW - 5, 17, "0", { class: "val", "text-anchor": "end" })
+    }
+    text(g, vx + valW + 7, 17, info.name, { class: "name" })
+    rec.exp = text(g, w / 2, h + 14, "", { class: "expect", "text-anchor": "middle" })
+    els.outs.set(info.name, rec)
+  }
+  g.addEventListener("pointerenter", (ev) => showIOTip(ev, info))
+  g.addEventListener("pointermove", moveTip)
+  g.addEventListener("pointerleave", () => hideTip())
+}
+
+/* ---------- value updates ---------- */
+
+function edgeValue(m) {
+  const sim = st.sim
+  if (m.kind === "out" && !sim.pinVals.has(m.part)) return 0
+  if (m.kind === "const") return m.value
+  if (m.kind === "in") return (sim.values.get(m.sig) >>> m.slo) & MASK(m.bits)
+  if (m.kind === "wire") return sim.values.get(m.sig)
+  if (m.kind === "out") return (sim.pinVals.get(m.part)[m.pin] >>> m.plo) & MASK(m.bits)
+  return 0
+}
+
+function paintEdge(rec, v) {
+  rec.value = v
+  const on = v !== 0
+  rec.path.classList.toggle("one", on)
+  for (const d of rec.dots) d.classList.toggle("one", on)
+  if (rec.tag) {
+    const s = fmt(v, rec.meta.bits)
+    const w = Math.max(24, s.length * 6.1 + 10)
+    rec.tag.style.display = w > rec.tag._maxLen ? "none" : ""
+    rec.tag._text.textContent = s
+    rec.tag._rect.setAttribute("x", -w / 2)
+    rec.tag._rect.setAttribute("width", w)
+    rec.tag.classList.toggle("one", on)
+  }
+}
+
+function updateValues(animate) {
+  if (!st.els || !st.sim) return
+  const gen = ++st.gen
+  for (const t of st.timers) clearTimeout(t)
+  st.timers = []
+  const span = Math.max(1, st.els.maxX - st.els.minX)
+  const rippleMs = animate && st.ripple && !matchMedia("(prefers-reduced-motion: reduce)").matches ? 420 : 0
+  for (const rec of st.els.edges.values()) {
+    const v = edgeValue(rec.meta)
+    if (rec.value === v) continue
+    if (rippleMs && rec.value !== null) {
+      const delay = ((rec.x - st.els.minX) / span) * rippleMs
+      st.timers.push(setTimeout(() => gen === st.gen && paintEdge(rec, v), delay))
+    } else paintEdge(rec, v)
+  }
+  for (const [name, rec] of st.els.ins) {
+    const v = st.sim.values.get(name)
+    rec.txt.textContent = fmt(v, rec.info.width)
+    rec.g.classList.toggle("one", v !== 0)
+  }
+  const outPaint = () => {
+    for (const [name, rec] of st.els.outs) {
+      const v = st.sim.values.get(name)
+      rec.txt.textContent = fmt(v, rec.info.width)
+      rec.g.classList.toggle("one", v !== 0)
+    }
+    markExpected()
+  }
+  if (rippleMs) st.timers.push(setTimeout(() => gen === st.gen && outPaint(), rippleMs))
+  else outPaint()
+  for (const rec of st.els.parts.values()) {
+    if (!rec.state) continue
+    const s = st.sim.partState(rec.part.id)
+    const pend = st.sim.pending.get(rec.part.id)
+    let label
+    if (typeof s === "object") {
+      const a = st.sim.pinVals.get(rec.part.id)?.address ?? 0
+      label = `[${a}] = ${fmt(s.mem[a], 16)}`
+      if (pend) label += `  ← [${pend.addr}] ${fmt(pend.val, 16)}`
+    } else {
+      const w = rec.part.def.outputs[0][1]
+      label = `= ${fmt(s, w)}`
+      if (st.sim.pending.has(rec.part.id) && pend !== s) label += `  next ${fmt(pend, w)}`
+    }
+    rec.state.textContent = label
+  }
+  ui.timeLabel.textContent = `time ${st.sim.timeLabel()}`
+  $("tickBtn").disabled = st.sim.half
+  $("tockBtn").disabled = !st.sim.half
+}
+
+// When a test row is selected, mark outputs whose value differs from the .cmp.
+function markExpected() {
+  if (!st.els) return
+  const row = st.selRow >= 0 && st.result ? st.result.rows[st.selRow] : null
+  for (const [name, rec] of st.els.outs) {
+    let msg = ""
+    if (row && row.expected) {
+      const j = st.result.header.indexOf(name)
+      if (j >= 0 && row.bad.includes(j)) msg = `expected ${row.expected[j].trim()}`
+    }
+    rec.exp.textContent = msg
+    rec.g.classList.toggle("bad", !!msg)
+  }
+}
+
+/* ================================================================== */
+/* Tooltips and the bus-input popover                                  */
+/* ================================================================== */
+
+function tipAt(ev, html) {
+  ui.tip.innerHTML = html
+  ui.tip.hidden = false
+  moveTip(ev)
+}
+function moveTip(ev) {
+  if (ui.tip.hidden) return
+  const r = ui.canvas.getBoundingClientRect()
+  let x = ev.clientX - r.left + 14
+  let y = ev.clientY - r.top + 14
+  const tw = ui.tip.offsetWidth, th = ui.tip.offsetHeight
+  if (x + tw > r.width - 8) x = ev.clientX - r.left - tw - 14
+  if (y + th > r.height - 8) y = ev.clientY - r.top - th - 14
+  ui.tip.style.left = x + "px"
+  ui.tip.style.top = y + "px"
+}
+function hideTip(rec) {
+  ui.tip.hidden = true
+  if (rec) for (const r of st.els.edges.values()) r.g.classList.remove("hot")
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+
+function showEdgeTip(ev, rec) {
+  const m = rec.meta
+  // highlight every segment of the same net
+  for (const r of st.els.edges.values()) {
+    const same = m.kind !== "const" && r.meta.sig === m.sig && r.meta.kind === m.kind && (m.kind !== "out" || (r.meta.part === m.part && r.meta.pin === m.pin))
+    r.g.classList.toggle("hot", r === rec || same)
+  }
+  const v = edgeValue(m)
+  let name
+  if (m.kind === "const") name = v ? "true" : "false"
+  else if (m.kind === "in") name = m.srcLabel ?? m.sig
+  else if (m.kind === "out") name = m.dstLabel ?? m.sig
+  else name = m.sig
+  const kind = m.kind === "in" ? "chip input" : m.kind === "out" ? "chip output" : m.kind === "const" ? "constant" : "internal wire"
+  tipAt(ev, `<div class="t">${esc(name)}</div><div class="v">${kind} · ${m.bits} bit${m.bits > 1 ? "s" : ""}\n${esc(allFormats(v, m.bits))}</div>`)
+}
+function showIOTip(ev, info) {
+  const v = st.sim.values.get(info.name)
+  const action = info.kind === "in" ? (info.width === 1 ? "\nclick to flip" : "\nclick to set") : ""
+  tipAt(ev, `<div class="t">${esc(info.name)}</div><div class="v">${info.kind === "in" ? "input" : "output"} · ${info.width} bit${info.width > 1 ? "s" : ""}\n${esc(allFormats(v, info.width))}${action}</div>`)
+}
+function showPartTip(ev, part) {
+  const pv = st.sim.pinVals.get(part.id) ?? {}
+  const lines = [...part.def.inputs.map((p) => ["in ", p]), ...part.def.outputs.map((p) => ["out", p])].map(
+    ([k, [n, w]]) => `${k} ${n.padEnd(8)} ${fmt(pv[n] ?? 0, w)}`,
+  )
+  tipAt(ev, `<div class="t">${esc(part.chip)} <span class="muted">· line ${part.line}</span></div><div class="v">${esc(lines.join("\n"))}\nclick to see the HDL line</div>`)
+}
+
+function onInputClick(info, g) {
+  ui.tip.hidden = true
+  leaveRowView()
+  if (info.width === 1) {
+    st.sim.setInput(info.name, st.sim.values.get(info.name) ^ 1)
+    afterInputChange()
+    return
+  }
+  openPop(info, g)
+}
+
+function afterInputChange() {
+  st.sim.eval()
+  updateValues(true)
+}
+
+function openPop(info, g) {
+  const w = info.width
+  const cur = st.sim.values.get(info.name)
+  const r = g.getBoundingClientRect()
+  const cr = ui.canvas.getBoundingClientRect()
+  ui.pop.innerHTML = `
+    <label for="popIn">${esc(info.name)} <span class="muted">· ${w} bits</span></label>
+    <input id="popIn" type="text" value="${esc(fmt(cur, w))}" autocomplete="off" />
+    <div class="bits" style="grid-template-columns:repeat(${w},1fr)"></div>
+    <div class="bitidx" style="grid-template-columns:repeat(${w},1fr)"></div>
+    <div class="note">Type a number like 5, -1, 0x00FF or 0b1010, then press Enter. Or click single bits.</div>
+    <div class="row"><button type="button" class="ghost" data-k="0">Set 0</button><button type="button" class="ghost" data-k="-1">Set −1</button><button type="button" class="accent" data-k="ok">Done</button></div>`
+  const bitsEl = ui.pop.querySelector(".bits")
+  const idxEl = ui.pop.querySelector(".bitidx")
+  const input = ui.pop.querySelector("input")
+  const draw = () => {
+    const v = st.sim.values.get(info.name)
+    bitsEl.replaceChildren()
+    idxEl.replaceChildren()
+    for (let i = w - 1; i >= 0; i--) {
+      const b = document.createElement("button")
+      b.type = "button"
+      const on = (v >>> i) & 1
+      b.textContent = on
+      b.className = on ? "one" : ""
+      b.title = `${info.name}[${i}]`
+      b.addEventListener("click", () => {
+        st.sim.setInput(info.name, st.sim.values.get(info.name) ^ (1 << i))
+        input.value = fmt(st.sim.values.get(info.name), w)
+        draw()
+        afterInputChange()
+      })
+      bitsEl.appendChild(b)
+      const s = document.createElement("span")
+      s.textContent = i % 4 === 0 || i === w - 1 ? i : ""
+      idxEl.appendChild(s)
+    }
+  }
+  draw()
+  const apply = () => {
+    const v = parseNum(input.value, w)
+    if (v === null) { input.style.borderColor = "var(--bad)"; return false }
+    input.style.borderColor = ""
+    st.sim.setInput(info.name, v)
+    draw()
+    afterInputChange()
+    return true
+  }
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { if (apply()) closePop() }
+    if (ev.key === "Escape") closePop()
+  })
+  input.addEventListener("change", apply)
+  ui.pop.querySelectorAll(".row button").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (b.dataset.k === "ok") { apply(); closePop(); return }
+      input.value = fmt(Number(b.dataset.k) & MASK(w), w)
+      apply()
+    }),
+  )
+  ui.pop.hidden = false
+  let left = r.right - cr.left + 8
+  if (left + 300 > cr.width) left = Math.max(8, r.left - cr.left - 308)
+  ui.pop.style.left = left + "px"
+  ui.pop.style.top = Math.max(8, Math.min(r.top - cr.top - 10, cr.height - ui.pop.offsetHeight - 8)) + "px"
+  input.focus()
+  input.select()
+}
+function closePop() {
+  ui.pop.hidden = true
+}
+
+/* ================================================================== */
+/* Pan & zoom                                                          */
+/* ================================================================== */
+
+function applyView() {
+  const { x, y, k } = st.view
+  ui.vp.setAttribute("transform", `translate(${x} ${y}) scale(${k})`)
+}
+function fit() {
+  if (!st.bounds) return
+  const r = ui.canvas.getBoundingClientRect()
+  const k = Math.min(2, Math.max(0.2, Math.min((r.width - 20) / st.bounds.w, (r.height - 20) / st.bounds.h)))
+  st.view = { k, x: (r.width - st.bounds.w * k) / 2, y: (r.height - st.bounds.h * k) / 2 }
+  applyView()
+}
+function zoomAt(cx, cy, f) {
+  const v = st.view
+  const k = Math.min(4, Math.max(0.15, v.k * f))
+  v.x = cx - ((cx - v.x) * k) / v.k
+  v.y = cy - ((cy - v.y) * k) / v.k
+  v.k = k
+  applyView()
+}
+ui.canvas.addEventListener("wheel", (ev) => {
+  ev.preventDefault()
+  const r = ui.canvas.getBoundingClientRect()
+  if (ev.ctrlKey || ev.metaKey) {
+    // pinch on a trackpad, or Ctrl/⌘ + wheel: zoom around the pointer
+    zoomAt(ev.clientX - r.left, ev.clientY - r.top, Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.01)))
+  } else {
+    // two-finger scroll or wheel pans
+    st.view.x -= ev.deltaX
+    st.view.y -= ev.deltaY
+    applyView()
+  }
+}, { passive: false })
+let drag = null
+ui.canvas.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0 || ui.pop.contains(ev.target)) return
+  closePop()
+  drag = { x: ev.clientX, y: ev.clientY, vx: st.view.x, vy: st.view.y, moved: false, id: ev.pointerId }
+})
+ui.canvas.addEventListener("pointermove", (ev) => {
+  if (!drag) return
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) < 3) return
+  if (!drag.moved) ui.canvas.setPointerCapture(drag.id) // capture only once it's a real drag, so clicks reach parts
+  drag.moved = true
+  ui.canvas.classList.add("panning")
+  st.view.x = drag.vx + dx
+  st.view.y = drag.vy + dy
+  applyView()
+})
+const endDrag = () => { drag = null; ui.canvas.classList.remove("panning") }
+ui.canvas.addEventListener("pointerup", endDrag)
+ui.canvas.addEventListener("pointercancel", endDrag)
+$("fitBtn").onclick = fit
+$("zoomIn").onclick = () => { const r = ui.canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25) }
+$("zoomOut").onclick = () => { const r = ui.canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 0.8) }
+new ResizeObserver(() => { if (st.autoFit) fit() }).observe(ui.canvas)
+
+/* ================================================================== */
+/* Editor                                                              */
+/* ================================================================== */
+
+function updateGutter(errLine, warnLines = [], hl = null) {
+  const n = ui.hdl.value.split("\n").length
+  const out = []
+  for (let i = 1; i <= n; i++) {
+    const cls = i === hl ? "hl" : i === errLine ? "err" : warnLines.includes(i) ? "warn" : ""
+    out.push(cls ? `<span class="${cls}">${i}</span>` : String(i))
+  }
+  ui.gutter.innerHTML = out.join("\n") + "\n"
+  ui.gutter.scrollTop = ui.hdl.scrollTop
+}
+ui.hdl.addEventListener("scroll", () => (ui.gutter.scrollTop = ui.hdl.scrollTop))
+ui.hdl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Tab" && !ev.shiftKey) {
+    ev.preventDefault()
+    document.execCommand("insertText", false, "    ")
+  }
+})
+let debounce = null
+ui.hdl.addEventListener("input", () => {
+  updateGutter(null)
+  clearTimeout(debounce)
+  debounce = setTimeout(() => rebuild({ fromTyping: true }), 350)
+  try { localStorage.setItem("csi240-schematic-hdl", ui.hdl.value) } catch {}
+})
+
+function gotoLine(line) {
+  if (!line) return
+  const lines = ui.hdl.value.split("\n")
+  let start = 0
+  for (let i = 0; i < line - 1; i++) start += lines[i].length + 1
+  const end = start + (lines[line - 1]?.length ?? 0)
+  ui.hdl.focus({ preventScroll: true })
+  ui.hdl.setSelectionRange(start, end)
+  const lh = parseFloat(getComputedStyle(ui.hdl).lineHeight) || 20
+  ui.hdl.scrollTop = Math.max(0, (line - 4) * lh)
+  updateGutter(st.lastErrorLine, [], line)
+  setTimeout(() => updateGutter(st.lastErrorLine), 1400)
+}
+
+function showMessages(list) {
+  ui.messages.replaceChildren()
+  for (const m of list) {
+    const div = document.createElement("div")
+    div.className = `msg ${m.type}`
+    const tag = document.createElement("span")
+    tag.className = "tag"
+    tag.textContent = m.type === "error" ? "Error" : m.type === "warn" ? "Note" : "OK"
+    const body = document.createElement("span")
+    body.textContent = m.text
+    if (m.line) {
+      const b = document.createElement("button")
+      b.className = "line ghost"
+      b.type = "button"
+      b.textContent = `line ${m.line}`
+      b.onclick = () => gotoLine(m.line)
+      body.appendChild(b)
+    }
+    div.append(tag, body)
+    if (m.hint) {
+      const h = document.createElement("span")
+      h.className = "hint"
+      h.textContent = m.hint
+      div.appendChild(h)
+    }
+    ui.messages.appendChild(div)
+  }
+}
+
+/* ================================================================== */
+/* Main pipeline: parse → compile → layout → render → test             */
+/* ================================================================== */
+
+async function rebuild({ fromTyping = false, forceLayout = false } = {}) {
+  const src = ui.hdl.value
+  let net
+  try {
+    if (!src.trim()) throw new HDLError("Paste a chip's HDL to begin.")
+    net = compile(parseHDL(src))
+  } catch (e) {
+    const err = e instanceof HDLError ? e : new HDLError(String(e.message ?? e))
+    st.lastErrorLine = err.line
+    updateGutter(err.line)
+    showMessages([{ type: "error", text: err.message, line: err.line, hint: err.hint }])
+    if (st.els) ui.canvas.classList.add("stale")
+    else ui.empty.hidden = false
+    // still show a stub's name so the test panel knows what chip this is
+    const m = src.match(/CHIP\s+([A-Za-z_]\w*)/)
+    setChipTitle(m ? m[1] : null, true)
+    st.net = null
+    refreshTestSource(m ? m[1] : null)
+    return
+  }
+  st.lastErrorLine = null
+  ui.canvas.classList.remove("stale")
+  ui.empty.hidden = true
+  const msgs = net.warnings.map((w) => ({ type: "warn", text: w.msg, line: w.line }))
+  if (!msgs.length) msgs.push({ type: "ok", text: `${net.name}: ${net.parts.length} part${net.parts.length > 1 ? "s" : ""}, ${net.inputs.length} input${net.inputs.length !== 1 ? "s" : ""}, ${net.outputs.length} output${net.outputs.length !== 1 ? "s" : ""}.` })
+  showMessages(msgs)
+  updateGutter(null, net.warnings.map((w) => w.line))
+
+  const sig = signature(net)
+  const prev = st.sim
+  st.net = net
+  const sim = new Sim(net)
+  if (prev) for (const p of net.inputs) if (prev.values.has(p.name) && prev.net.signals.get(p.name)?.width === p.width) sim.setInput(p.name, prev.values.get(p.name))
+  sim.eval()
+  st.sim = sim
+  leaveRowView(true)
+  setChipTitle(net.name, false)
+  ui.clockBar.hidden = !sim.clocked
+
+  if (sig !== st.sig || forceLayout || !st.els) {
+    const built = buildGraph(net)
+    let laid
+    try {
+      laid = await elk.layout(built.graph)
+    } catch (e) {
+      showMessages([{ type: "error", text: "The layout engine could not draw this chip: " + (e.message ?? e) }])
+      return
+    }
+    if (st.net !== net) return // a newer edit arrived while laying out
+    const firstDraw = !st.els || st.net?.name !== st.layoutName || !fromTyping
+    render(built, laid)
+    st.sig = sig
+    st.layoutName = net.name
+    if (firstDraw || !fromTyping) { st.autoFit = true; fit() }
+  }
+  updateValues(false)
+  refreshTestSource(net.name)
+  if (st.test) runCurrentTest(false)
+}
+
+function setChipTitle(name, broken) {
+  ui.chipTitle.innerHTML = name ? `${esc(name)}${broken ? '<span class="sub">fix the error to redraw</span>' : ""}` : "—"
+}
+
+/* ================================================================== */
+/* Tests                                                               */
+/* ================================================================== */
+
+function refreshTestSource(chipName) {
+  let t = null
+  if (st.fileTest) t = { tst: st.fileTest.tst, cmp: st.fileTest.cmp, label: `your file ${st.fileTest.name}`, kind: "file" }
+  else if (st.demoTest && st.demoTest.chip === chipName) t = { ...st.demoTest, label: "demo test", kind: "demo" }
+  else if (chipName && OFFICIAL[chipName]) t = { tst: OFFICIAL[chipName].tst, cmp: OFFICIAL[chipName].cmp, label: `official ${chipName}.tst · project ${OFFICIAL[chipName].project}`, kind: "official" }
+  st.test = t
+  $("clearTestBtn").hidden = !st.fileTest
+  $("runBtn").disabled = !t || !st.net
+  ui.testTitle.innerHTML = t ? `Test <span class="src">${esc(t.label)}</span>` : "Test"
+  if (!t) {
+    st.result = null
+    ui.testTable.replaceChildren()
+    ui.testSummary.textContent = chipName
+      ? `No official test for ${chipName}. Open a .tst file (and its .cmp) to check it.`
+      : "Open a chip to see its test."
+    $("nextFailBtn").hidden = true
+  } else if (!st.net) {
+    st.result = null
+    ui.testTable.replaceChildren()
+    ui.testSummary.textContent = "Fix the HDL error above to run the test."
+    $("nextFailBtn").hidden = true
+  }
+}
+
+function runCurrentTest(jump) {
+  if (!st.test || !st.net) return
+  let res
+  try {
+    res = runTest(st.net, st.test.tst, st.test.cmp)
+  } catch (e) {
+    st.result = null
+    ui.testTable.replaceChildren()
+    ui.testSummary.innerHTML = `<span class="fail">Test could not run:</span> ${esc(e.message)}${e.hint ? " " + esc(e.hint) : ""}`
+    return
+  }
+  st.result = res
+  drawTable(res)
+  if (jump && res.firstFail >= 0) selectRow(res.firstFail)
+  else if (jump) selectRow(-1)
+}
+
+function drawTable(res) {
+  const total = res.rows.length
+  const fails = res.rows.filter((r) => r.bad?.length).length
+  const expectedRows = st.test.cmp ? st.test.cmp.split(/\r?\n/).filter((l) => l.trim().startsWith("|")).length - 1 : null
+  if (!st.test.cmp) ui.testSummary.innerHTML = `${total} rows printed (no .cmp file to compare with).`
+  else if (fails === 0 && total === expectedRows) ui.testSummary.innerHTML = `<span class="pass">All ${total} rows match.</span> Your chip passes this test in the viewer.`
+  else if (fails === 0) ui.testSummary.innerHTML = `<span class="fail">Row count differs:</span> ${total} printed, ${expectedRows} expected.`
+  else {
+    const r = res.rows[res.firstFail]
+    const cols = r.bad.map((j) => `${res.header[j]} is ${r.cells[j].trim()}, expected ${r.expected[j].trim()}`).join("; ")
+    ui.testSummary.innerHTML = `<span class="fail">${fails} of ${total} rows fail.</span> First: row ${res.firstFail + 1}, ${esc(cols)}. Click a row to see the circuit at that moment.`
+  }
+  $("nextFailBtn").hidden = fails === 0
+
+  const t = ui.testTable
+  t.replaceChildren()
+  const thead = document.createElement("thead")
+  const hr = document.createElement("tr")
+  hr.innerHTML = `<th class="n">#</th><th class="st"></th>` + res.header.map((h) => `<th>${esc(h)}</th>`).join("")
+  thead.appendChild(hr)
+  const tbody = document.createElement("tbody")
+  const LIMIT = 1500
+  res.rows.slice(0, LIMIT).forEach((r, i) => {
+    const tr = document.createElement("tr")
+    const bad = r.bad?.length
+    tr.className = st.test.cmp ? (bad ? "fail" : r.expected ? "ok" : "") : ""
+    tr.dataset.i = i
+    let html = `<td class="n">${i + 1}</td><td class="st">${st.test.cmp ? (bad ? "✗" : r.expected ? "✓" : "?") : ""}</td>`
+    r.cells.forEach((c, j) => {
+      if (r.bad?.includes(j)) html += `<td class="bad">${esc(c.trim())}<span class="exp">want ${esc(r.expected[j].trim())}</span></td>`
+      else html += `<td>${esc(c.trim())}</td>`
+    })
+    tr.innerHTML = html
+    tr.addEventListener("click", () => selectRow(i))
+    tbody.appendChild(tr)
+  })
+  if (res.rows.length > LIMIT) {
+    const tr = document.createElement("tr")
+    tr.className = "more"
+    tr.innerHTML = `<td colspan="${res.header.length + 2}">… ${res.rows.length - LIMIT} more rows not shown.</td>`
+    tbody.appendChild(tr)
+  }
+  t.append(thead, tbody)
+  if (st.selRow >= 0 && st.selRow < res.rows.length) highlightRow(st.selRow)
+}
+
+function highlightRow(i) {
+  ui.testTable.querySelectorAll("tr.sel").forEach((tr) => tr.classList.remove("sel"))
+  const tr = ui.testTable.querySelector(`tr[data-i="${i}"]`)
+  if (tr) {
+    tr.classList.add("sel")
+    const wrap = ui.testWrap
+    const top = tr.offsetTop - wrap.clientHeight / 2
+    if (tr.offsetTop < wrap.scrollTop + 28 || tr.offsetTop > wrap.scrollTop + wrap.clientHeight - 28) wrap.scrollTop = top
+  }
+}
+
+function selectRow(i) {
+  if (!st.result || !st.net) return
+  if (i < 0) { leaveRowView(); return }
+  let res
+  try {
+    res = runTest(st.net, st.test.tst, null, { stopAfterRow: i })
+  } catch (e) {
+    return
+  }
+  st.sim.restore(res.sim.snapshot())
+  st.selRow = i
+  highlightRow(i)
+  const row = st.result.rows[i]
+  const bad = row.bad?.length
+  ui.banner.hidden = false
+  ui.banner.className = "banner" + (bad ? " bad" : "")
+  const where = st.sim.clocked ? ` at time <b>${esc(st.sim.timeLabel())}</b>` : ""
+  const what = bad
+    ? row.bad.map((j) => `<b>${esc(st.result.header[j])}</b> is ${esc(row.cells[j].trim())} but the test expects ${esc(row.expected[j].trim())}`).join("; ")
+    : "every value matches"
+  ui.banner.innerHTML = `<span>Showing test row <b>${i + 1}</b>${where}: ${what}.</span><button type="button" class="ghost" id="liveBtn">Back to live</button>`
+  $("liveBtn").onclick = () => leaveRowView()
+  updateValues(false)
+}
+
+function leaveRowView(silent) {
+  if (st.selRow < 0) return
+  st.selRow = -1
+  ui.banner.hidden = true
+  ui.testTable.querySelectorAll("tr.sel").forEach((tr) => tr.classList.remove("sel"))
+  if (!silent) markExpected()
+}
+
+ui.testWrap.addEventListener("keydown", (ev) => {
+  if (!st.result) return
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    ev.preventDefault()
+    const n = st.result.rows.length
+    const i = st.selRow < 0 ? 0 : Math.max(0, Math.min(n - 1, st.selRow + (ev.key === "ArrowDown" ? 1 : -1)))
+    selectRow(i)
+  }
+})
+$("runBtn").onclick = () => runCurrentTest(true)
+$("nextFailBtn").onclick = () => {
+  if (!st.result) return
+  const rows = st.result.rows
+  for (let k = 1; k <= rows.length; k++) {
+    const i = (Math.max(st.selRow, -1) + k) % rows.length
+    if (rows[i].bad?.length) { selectRow(i); return }
+  }
+}
+$("clearTestBtn").onclick = () => {
+  st.fileTest = null
+  refreshTestSource(st.net?.name)
+  if (st.test) runCurrentTest(false)
+}
+
+/* ================================================================== */
+/* Clock controls                                                      */
+/* ================================================================== */
+
+$("tickBtn").onclick = () => { leaveRowView(); if (!st.sim.half) { st.sim.tick(); updateValues(true) } }
+$("tockBtn").onclick = () => { leaveRowView(); if (st.sim.half) { st.sim.tock(); updateValues(true) } }
+$("cycleBtn").onclick = () => { leaveRowView(); if (!st.sim.half) st.sim.tick(); st.sim.tock(); updateValues(true) }
+$("resetBtn").onclick = () => {
+  leaveRowView()
+  const sim = new Sim(st.net)
+  for (const p of st.net.inputs) sim.setInput(p.name, st.sim.values.get(p.name))
+  sim.eval()
+  st.sim = sim
+  updateValues(false)
+}
+
+/* ================================================================== */
+/* Toolbar, files, examples, sharing                                   */
+/* ================================================================== */
+
+document.querySelectorAll(".seg button").forEach((b) =>
+  b.addEventListener("click", () => {
+    st.radix = b.dataset.radix
+    document.querySelectorAll(".seg button").forEach((x) => {
+      x.classList.toggle("on", x === b)
+      x.setAttribute("aria-checked", x === b)
+    })
+    for (const r of st.els?.edges.values() ?? []) r.value = null
+    updateValues(false)
+  }),
+)
+$("rippleChk").addEventListener("change", (e) => (st.ripple = e.target.checked))
+$("helpBtn").onclick = () => $("help").showModal()
+
+function setSource(src, { demoTest = null } = {}) {
+  ui.hdl.value = src
+  st.demoTest = demoTest
+  st.fileTest = null
+  st.sig = ""
+  st.sim = null
+  try { localStorage.setItem("csi240-schematic-hdl", src) } catch {}
+  updateGutter(null)
+  return rebuild()
+}
+
+const sel = $("exampleSelect")
+{
+  const g1 = document.createElement("optgroup")
+  g1.label = "Examples"
+  for (const d of DEMOS) g1.appendChild(new Option(d.title, "demo:" + d.id))
+  sel.appendChild(g1)
+  const byProject = {}
+  for (const [n, o] of Object.entries(OFFICIAL)) (byProject[o.project] ??= []).push(n)
+  for (const [proj, names] of Object.entries(byProject)) {
+    const g = document.createElement("optgroup")
+    g.label = `Empty stubs · project ${proj}`
+    for (const n of names) g.appendChild(new Option(n, "stub:" + n))
+    sel.appendChild(g)
+  }
+}
+sel.addEventListener("change", () => {
+  const v = sel.value
+  sel.value = ""
+  if (!v) return
+  if (v.startsWith("demo:")) {
+    const d = DEMOS.find((x) => x.id === v.slice(5))
+    const t = d.sameTestAs ? DEMOS.find((x) => x.id === d.sameTestAs) : d
+    const chip = d.hdl.match(/CHIP\s+(\w+)/)[1]
+    setSource(d.hdl, { demoTest: t.tst ? { tst: t.tst, cmp: t.cmp, chip } : null })
+  } else {
+    setSource(OFFICIAL[v.slice(5)].stub)
+  }
+})
+
+async function openFiles(files) {
+  let hdl = null
+  const tsts = {}, cmps = {}
+  for (const f of files) {
+    const name = f.name
+    const txt = await f.text()
+    if (/\.hdl$/i.test(name)) hdl = { name, txt }
+    else if (/\.tst$/i.test(name)) tsts[name.replace(/\.tst$/i, "")] = txt
+    else if (/\.cmp$/i.test(name)) cmps[name.replace(/\.cmp$/i, "")] = txt
+  }
+  const tstName = Object.keys(tsts)[0]
+  if (hdl) await setSource(hdl.txt)
+  if (tstName) {
+    st.fileTest = { name: tstName + ".tst", tst: tsts[tstName], cmp: cmps[tstName] ?? Object.values(cmps)[0] ?? null }
+    refreshTestSource(st.net?.name)
+    runCurrentTest(true)
+  } else if (Object.keys(cmps).length && st.fileTest) {
+    st.fileTest.cmp = Object.values(cmps)[0]
+    runCurrentTest(true)
+  } else if (!hdl && Object.keys(cmps).length) {
+    showMessages([{ type: "warn", text: "A .cmp file needs its .tst file too. Open both together." }])
+  }
+}
+$("openBtn").onclick = () => $("fileInput").click()
+$("fileInput").addEventListener("change", (e) => { openFiles([...e.target.files]); e.target.value = "" })
+let dropHint = null
+window.addEventListener("dragover", (e) => {
+  e.preventDefault()
+  if (!dropHint) {
+    dropHint = document.createElement("div")
+    dropHint.className = "drop-hint"
+    dropHint.textContent = "Drop .hdl, .tst and .cmp files"
+    document.body.appendChild(dropHint)
+  }
+})
+window.addEventListener("dragleave", (e) => { if (!e.relatedTarget && dropHint) { dropHint.remove(); dropHint = null } })
+window.addEventListener("drop", (e) => {
+  e.preventDefault()
+  dropHint?.remove()
+  dropHint = null
+  if (e.dataTransfer?.files?.length) openFiles([...e.dataTransfer.files])
+})
+
+const b64e = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const b64d = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))
+$("shareBtn").onclick = async () => {
+  const url = location.origin + location.pathname + "#hdl=" + b64e(ui.hdl.value)
+  try {
+    await navigator.clipboard.writeText(url)
+    $("shareBtn").textContent = "Link copied"
+  } catch {
+    history.replaceState(null, "", url)
+    $("shareBtn").textContent = "Link in address bar"
+  }
+  setTimeout(() => ($("shareBtn").textContent = "Copy link"), 1800)
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") closePop()
+})
+
+/* ---------- start ---------- */
+{
+  let src = null
+  const m = location.hash.match(/hdl=([\w-]+)/)
+  if (m) try { src = b64d(m[1]) } catch {}
+  if (!src) try { src = localStorage.getItem("csi240-schematic-hdl") } catch {}
+  if (src) setSource(src)
+  else {
+    const d = DEMOS[0]
+    setSource(d.hdl, { demoTest: { tst: d.tst, cmp: d.cmp, chip: "Majority" } })
+  }
+}
