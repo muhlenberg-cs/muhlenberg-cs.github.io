@@ -131,6 +131,16 @@ h1 { font: 600 19px var(--sans); letter-spacing: -0.01em; margin: 0; }
 .view-tools, .clock, .test-actions { display: flex; gap: 6px; align-items: center; }
 .time { font: 600 13px var(--mono); padding: 0 6px; min-width: 64px; text-align: right; }
 
+/* ---------- your chips ---------- */
+.helpers { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--hair-2); flex-wrap: wrap; }
+.helpers-label { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-2); }
+.helper-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.helper { display: inline-flex; border: 1px solid var(--hair); border-radius: 6px; overflow: hidden; }
+.helper button, button.helper { border: 0; border-radius: 0; font: 12px var(--mono); padding: 3px 8px; }
+button.helper { border: 1px dashed var(--hair); border-radius: 6px; }
+.helper button.x { border-left: 1px solid var(--hair); color: var(--ink-2); padding: 3px 7px; }
+.helper button.x:hover { color: var(--bad); }
+
 /* ---------- editor ---------- */
 .editor {
   flex: 1;
@@ -244,6 +254,8 @@ svg text { font-family: var(--mono); fill: var(--ink); }
 .gate .state.pending { fill: var(--ink-2); }
 .gate { cursor: pointer; }
 .gate:hover .body, .gate.hot .body { stroke: var(--accent); stroke-width: 2; }
+.gate .inner { fill: none; stroke: var(--ink-3); stroke-width: 1; }
+.gate.composite .title { fill: var(--accent-ink); }
 .gate .bubble { fill: var(--panel); stroke: var(--ink); stroke-width: 1.25; }
 .gate .glyph { font-size: 9.5px; fill: var(--ink-3); }
 

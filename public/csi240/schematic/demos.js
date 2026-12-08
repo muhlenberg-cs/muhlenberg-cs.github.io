@@ -88,6 +88,36 @@ CHIP Equal4 {
 `,
   },
   {
+    id: "counter2",
+    title: "2-bit counter (uses a helper chip)",
+    hdl: `/**
+ * Counts 0, 1, 2, 3, 0, ... while inc = 1.
+ * It uses Toggle, a chip written below this one. Your own chips work the
+ * same way: paste them underneath, or open their .hdl files together.
+ * Double-click a Toggle in the drawing to jump to it.
+ */
+CHIP Counter2 {
+    IN inc;
+    OUT q[2];
+
+    PARTS:
+    Toggle(t=inc, q=q[0], q=low);
+    And(a=inc, b=low, out=carry);
+    Toggle(t=carry, q=q[1]);
+}
+
+/** T flip-flop: q flips on each clock cycle while t = 1. */
+CHIP Toggle {
+    IN t;
+    OUT q;
+
+    PARTS:
+    Xor(a=t, b=now, out=next);
+    DFF(in=next, out=q, out=now);
+}
+`,
+  },
+  {
     id: "toggle",
     title: "Toggle flip-flop (clocked)",
     hdl: `/**

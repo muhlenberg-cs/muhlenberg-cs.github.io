@@ -1,7 +1,7 @@
 // CSI 240 schematic viewer: UI, layout (ELK) and SVG drawing.
-import { parseHDL, compile, Sim, runTest, HDLError } from "./hdl-core.js?v=9"
-import { OFFICIAL } from "./official-tests.js?v=9"
-import { DEMOS } from "./demos.js?v=9"
+import { parseChips, compile, Sim, runTest, HDLError } from "./hdl-core.js?v=11"
+import { OFFICIAL } from "./official-tests.js?v=11"
+import { DEMOS } from "./demos.js?v=11"
 
 const $ = (id) => document.getElementById(id)
 const SVGNS = "http://www.w3.org/2000/svg"
@@ -25,7 +25,13 @@ const st = {
   view: { x: 0, y: 0, k: 1 },
   timers: [], gen: 0,
   lastErrorLine: null,
+  lib: new Map(), // your own helper chips opened from files: name -> {src, file}
+  editorHelpers: [], // helper chips pasted below the main chip in the editor
 }
+try {
+  for (const [n, v] of JSON.parse(localStorage.getItem("csi240-schematic-lib") ?? "[]")) st.lib.set(n, v)
+} catch {}
+const saveLib = () => { try { localStorage.setItem("csi240-schematic-lib", JSON.stringify([...st.lib])) } catch {} }
 
 /* ================================================================== */
 /* Number formatting                                                  */
@@ -103,7 +109,7 @@ function geometry(part) {
   const row = 17
   const lin = Math.max(...ins.map((n) => n.length), 0)
   const lout = Math.max(...outs.map((n) => n.length), 0)
-  const stateLine = def.clocked ? 16 : 0
+  const stateLine = def.clocked && !def.composite ? 16 : 0
   const w = Math.max(64, part.chip.length * 7.2 + 20, (lin + lout) * 6.2 + 34, def.clocked ? 92 : 0)
   const n = Math.max(ins.length, outs.length)
   const h = head + n * row + 6 + stateLine
@@ -154,6 +160,11 @@ function drawPart(g, part, geo) {
     text(g, w / 2, h - 11, "sel", { class: "glyph", "text-anchor": "middle" })
   } else {
     el("rect", { class: "body", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx: 4 }, g)
+    if (part.def.composite) {
+      // your own chip: a second inner outline, like a sub-drawing
+      g.classList.add("composite")
+      el("rect", { class: "inner", x: 3.5, y: 3.5, width: w - 7, height: h - 7, rx: 2.5 }, g)
+    }
     text(g, w / 2, 15, part.chip, { class: "title", "text-anchor": "middle" })
     el("line", { x1: 0.5, x2: w - 0.5, y1: 21.5, y2: 21.5, stroke: "var(--hair)" }, g)
     for (const [n] of part.def.inputs) {
@@ -169,7 +180,7 @@ function drawPart(g, part, geo) {
       el("path", { class: "stub", d: `M${w / 2 - 6} ${h - 0.5} L${w / 2} ${h - 7} L${w / 2 + 6} ${h - 0.5}` }, g)
     }
   }
-  if (part.def.clocked) {
+  if (part.def.clocked && !part.def.composite) {
     const s = text(g, shape === "box" ? w / 2 : w / 2, h - 11, "", { class: "state", "text-anchor": "middle" })
     if (shape !== "box") s.setAttribute("y", h + 13)
     return { state: s }
@@ -216,12 +227,26 @@ function buildGraph(net) {
       layoutOptions: { "elk.portConstraints": "FIXED_POS" },
     })
   }
+  // An output set in slices by several parts (out[0..7]=..., out[8..15]=...) gets one port per slice,
+  // high bits on top, so the wires and their labels don't land on top of each other.
+  const outPort = new Map() // link -> port id
   for (const p of net.outputs) {
+    const writers = []
+    for (const part of net.parts) for (const l of part.outs) if (l.sig === p.name) writers.push(l)
+    writers.sort((a, b) => b.slo - a.slo)
+    const n = Math.max(1, writers.length)
     const s = ioSize(p.name, p.width, false)
+    s.h = 26 + (n - 1) * 18
     io.set(`out:${p.name}`, { ...s, name: p.name, width: p.width, kind: "out" })
+    const ports = []
+    for (let j = 0; j < n; j++) {
+      const id = `out:${p.name}.i${j}`
+      ports.push({ id, x: 0, y: 13 + j * 18, width: 0, height: 0, layoutOptions: { "elk.port.side": "WEST" } })
+      if (writers[j]) outPort.set(writers[j], id)
+    }
     children.push({
       id: `out:${p.name}`, width: s.w, height: s.h,
-      ports: [{ id: `out:${p.name}.i`, x: 0, y: s.h / 2, width: 0, height: 0, layoutOptions: { "elk.port.side": "WEST" } }],
+      ports,
       layoutOptions: { "elk.portConstraints": "FIXED_POS", "elk.layered.layering.layerConstraint": "LAST" },
     })
   }
@@ -270,7 +295,7 @@ function buildGraph(net) {
         kind: "out", sig: s.name, part: part.id, pin: l.pin, plo: l.plo, bits: l.phi - l.plo + 1,
         srcLabel: sliceText(l.pin, l.plo, l.phi, pinW), dstLabel: sliceText(s.name, l.slo, l.shi, s.width),
       })
-      edges.push({ id, sources: [`${part.id}.${l.pin}`], targets: [`out:${s.name}.i`] })
+      edges.push({ id, sources: [`${part.id}.${l.pin}`], targets: [outPort.get(l)] })
     }
   }
 
@@ -330,8 +355,9 @@ function render(built, laid) {
     const hit = el("path", { class: "wire-hit", d }, g)
     const dots = (e.junctionPoints ?? []).map((p) => el("circle", { class: "dot", cx: p.x, cy: p.y, r: bus ? 3.4 : 2.6 }, g))
     // slice labels near the ends
-    if (m.srcLabel) text(g, sec.startPoint.x + 5, sec.startPoint.y - 4, m.srcLabel, { class: "slice" })
-    if (m.dstLabel) text(g, sec.endPoint.x - 5, sec.endPoint.y - 4, m.dstLabel, { class: "slice", "text-anchor": "end" })
+    // Slice labels sit at the wire's far end: several wires can leave one port, but each ends at its own.
+    const label = m.srcLabel && m.dstLabel ? `${m.srcLabel} → ${m.dstLabel}` : m.srcLabel ?? m.dstLabel
+    if (label) text(g, sec.endPoint.x - 5, sec.endPoint.y - 4, label, { class: "slice", "text-anchor": "end" })
     // value tag on buses: on the longest horizontal segment
     let tag = null
     if (bus) {
@@ -380,6 +406,7 @@ function render(built, laid) {
       g.addEventListener("pointermove", moveTip)
       g.addEventListener("pointerleave", () => hideTip())
       g.addEventListener("click", (ev) => { ev.stopPropagation(); gotoLine(part.line) })
+      if (part.def.composite) g.addEventListener("dblclick", (ev) => { ev.stopPropagation(); openHelper(part.chip) })
     }
   }
   st.els = els
@@ -414,14 +441,15 @@ function drawIO(g, c, info, els) {
     els.ins.set(info.name, rec)
   } else {
     const vx = 5
+    const dy = (h - 26) / 2
     if (info.width === 1) {
-      rec.sw = el("rect", { class: "sw", x: vx, y: 4, width: valW, height: 18, rx: 9 }, g)
-      rec.txt = text(g, vx + valW / 2, 17, "0", { class: "swtxt", "text-anchor": "middle" })
+      rec.sw = el("rect", { class: "sw", x: vx, y: 4 + dy, width: valW, height: 18, rx: 9 }, g)
+      rec.txt = text(g, vx + valW / 2, 17 + dy, "0", { class: "swtxt", "text-anchor": "middle" })
     } else {
-      rec.sw = el("rect", { class: "valbox", x: vx, y: 4, width: valW, height: 18, rx: 4 }, g)
-      rec.txt = text(g, vx + valW - 5, 17, "0", { class: "val", "text-anchor": "end" })
+      rec.sw = el("rect", { class: "valbox", x: vx + 6, y: 4 + dy, width: valW, height: 18, rx: 4 }, g)
+      rec.txt = text(g, vx + 6 + valW - 5, 17 + dy, "0", { class: "val", "text-anchor": "end" })
     }
-    text(g, vx + valW + 7, 17, info.name, { class: "name" })
+    text(g, vx + valW + (info.width === 1 ? 7 : 13), 17 + dy, info.name, { class: "name" })
     rec.exp = text(g, w / 2, h + 14, "", { class: "expect", "text-anchor": "middle" })
     els.outs.set(info.name, rec)
   }
@@ -489,7 +517,7 @@ function updateValues(animate) {
   if (rippleMs) st.timers.push(setTimeout(() => gen === st.gen && outPaint(), rippleMs))
   else outPaint()
   for (const rec of st.els.parts.values()) {
-    if (!rec.state) continue
+    if (!rec.state || rec.part.def.composite) continue
     const s = st.sim.partState(rec.part.id)
     const pend = st.sim.pending.get(rec.part.id)
     let label
@@ -576,7 +604,9 @@ function showPartTip(ev, part) {
   const lines = [...part.def.inputs.map((p) => ["in ", p]), ...part.def.outputs.map((p) => ["out", p])].map(
     ([k, [n, w]]) => `${k} ${n.padEnd(8)} ${fmt(pv[n] ?? 0, w)}`,
   )
-  tipAt(ev, `<div class="t">${esc(part.chip)} <span class="muted">· line ${part.line}</span></div><div class="v">${esc(lines.join("\n"))}\nclick to see the HDL line</div>`)
+  const yours = part.def.composite ? `your chip · ${part.def.file === "(editor)" ? "written below in the editor" : "from " + (part.def.file ?? part.chip + ".hdl")}\n` : ""
+  const more = part.def.composite ? "\ndouble-click to open its drawing" : ""
+  tipAt(ev, `<div class="t">${esc(part.chip)} <span class="muted">· line ${part.line}</span></div><div class="v">${esc(yours)}${esc(lines.join("\n"))}\nclick to see the HDL line${more}</div>`)
 }
 
 function onInputClick(info, g) {
@@ -809,9 +839,29 @@ async function rebuild({ fromTyping = false, forceLayout = false } = {}) {
   let net
   try {
     if (!src.trim()) throw new HDLError("Paste a chip's HDL to begin.")
-    net = compile(parseHDL(src))
+    const chips = parseChips(src)
+    const lib = new Map()
+    const libProblems = []
+    for (const [name, entry] of st.lib) {
+      try {
+        const ast = parseChips(entry.src)[0]
+        ast.file = entry.file
+        lib.set(ast.name, ast)
+      } catch (e) {
+        libProblems.push(`${entry.file}: ${e.message}${e.line ? ` (line ${e.line})` : ""}`)
+      }
+    }
+    for (const ast of chips.slice(1)) {
+      ast.file = "(editor)"
+      lib.set(ast.name, ast)
+    }
+    st.editorHelpers = chips.slice(1).map((a) => ({ name: a.name, line: a.line }))
+    st.libProblems = libProblems
+    renderHelpers()
+    net = compile(chips[0], lib)
   } catch (e) {
     const err = e instanceof HDLError ? e : new HDLError(String(e.message ?? e))
+    renderHelpers()
     st.lastErrorLine = err.line
     updateGutter(err.line)
     showMessages([{ type: "error", text: err.message, line: err.line, hint: err.hint }])
@@ -828,6 +878,7 @@ async function rebuild({ fromTyping = false, forceLayout = false } = {}) {
   ui.canvas.classList.remove("stale")
   ui.empty.hidden = true
   const msgs = net.warnings.map((w) => ({ type: "warn", text: w.msg, line: w.line }))
+  for (const t of st.libProblems ?? []) msgs.push({ type: "warn", text: `One of your chip files has an error, so it was skipped: ${t}` })
   if (!msgs.length) msgs.push({ type: "ok", text: `${net.name}: ${net.parts.length} part${net.parts.length > 1 ? "s" : ""}, ${net.inputs.length} input${net.inputs.length !== 1 ? "s" : ""}, ${net.outputs.length} output${net.outputs.length !== 1 ? "s" : ""}.` })
   showMessages(msgs)
   updateGutter(null, net.warnings.map((w) => w.line))
@@ -1101,18 +1152,92 @@ sel.addEventListener("change", () => {
   }
 })
 
+/* ---------- your own helper chips ---------- */
+
+const chipName = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "").match(/CHIP\s+([A-Za-z_]\w*)/)?.[1] ?? null
+const partNames = (src) => new Set([...src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "").matchAll(/([A-Za-z_]\w*)\s*\(/g)].map((m) => m[1]))
+
+function renderHelpers() {
+  const box = $("helpers")
+  const items = [...st.lib.values()]
+  box.hidden = !items.length && !st.editorHelpers.length
+  const list = $("helperList")
+  list.replaceChildren()
+  for (const h of st.editorHelpers) {
+    const b = document.createElement("button")
+    b.type = "button"
+    b.className = "helper ghost"
+    b.textContent = h.name
+    b.title = `${h.name} is written below in the editor. Click to jump to it.`
+    b.onclick = () => gotoLine(h.line)
+    list.appendChild(b)
+  }
+  for (const h of items) {
+    const name = chipName(h.src) ?? h.file
+    const wrap = document.createElement("span")
+    wrap.className = "helper"
+    const b = document.createElement("button")
+    b.type = "button"
+    b.className = "ghost"
+    b.textContent = name
+    b.title = `From ${h.file}. Click to draw ${name} on its own.`
+    b.onclick = () => openHelper(name)
+    const x = document.createElement("button")
+    x.type = "button"
+    x.className = "ghost x"
+    x.textContent = "×"
+    x.setAttribute("aria-label", `Remove ${name}`)
+    x.onclick = () => { st.lib.delete(name); saveLib(); renderHelpers(); rebuild() }
+    wrap.append(b, x)
+    list.appendChild(wrap)
+  }
+}
+
+// Draw one of your helper chips on its own. The chip that was showing moves into your chips list.
+function openHelper(name) {
+  const eh = st.editorHelpers.find((h) => h.name === name)
+  if (eh) { gotoLine(eh.line); return }
+  const h = st.lib.get(name)
+  if (!h) return
+  const cur = ui.hdl.value
+  const curName = chipName(cur)
+  st.lib.delete(name)
+  if (curName && cur.trim()) st.lib.set(curName, { src: cur, file: `${curName}.hdl` })
+  saveLib()
+  setSource(h.src)
+}
+
 async function openFiles(files) {
-  let hdl = null
+  const hdls = []
   const tsts = {}, cmps = {}
   for (const f of files) {
     const name = f.name
     const txt = await f.text()
-    if (/\.hdl$/i.test(name)) hdl = { name, txt }
+    if (/\.hdl$/i.test(name)) hdls.push({ file: name, src: txt, name: chipName(txt) ?? name.replace(/\.hdl$/i, "") })
     else if (/\.tst$/i.test(name)) tsts[name.replace(/\.tst$/i, "")] = txt
     else if (/\.cmp$/i.test(name)) cmps[name.replace(/\.cmp$/i, "")] = txt
   }
   const tstName = Object.keys(tsts)[0]
-  if (hdl) await setSource(hdl.txt)
+  // Which opened file is the chip to draw? The one no other opened chip uses as a part
+  // (preferring the one the .tst is for). A single file that the current chip uses becomes a helper.
+  let hdl = null
+  if (hdls.length === 1) {
+    const used = partNames(ui.hdl.value)
+    if (used.has(hdls[0].name) && chipName(ui.hdl.value) !== hdls[0].name) {
+      st.lib.set(hdls[0].name, { src: hdls[0].src, file: hdls[0].file })
+    } else hdl = hdls[0]
+  } else if (hdls.length > 1) {
+    const usedByOthers = new Set()
+    for (const h of hdls) for (const n of partNames(h.src)) if (n !== h.name) usedByOthers.add(n)
+    const roots = hdls.filter((h) => !usedByOthers.has(h.name))
+    hdl = roots.find((h) => h.name === tstName) ?? hdls.find((h) => h.name === tstName) ?? roots[0] ?? hdls[0]
+    for (const h of hdls) if (h !== hdl) st.lib.set(h.name, { src: h.src, file: h.file })
+  }
+  if (hdl) st.lib.delete(hdl.name)
+  saveLib()
+  renderHelpers()
+  if (hdl) await setSource(hdl.src)
+  else if (hdls.length) await rebuild()
   if (tstName) {
     st.fileTest = { name: tstName + ".tst", tst: tsts[tstName], cmp: cmps[tstName] ?? Object.values(cmps)[0] ?? null }
     refreshTestSource(st.net?.name)
@@ -1147,7 +1272,9 @@ window.addEventListener("drop", (e) => {
 const b64e = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 const b64d = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))
 $("shareBtn").onclick = async () => {
-  const url = location.origin + location.pathname + "#hdl=" + b64e(ui.hdl.value)
+  // helper chips from files ride along below the main chip, so the link reopens everything
+  const all = [ui.hdl.value.trimEnd(), ...[...st.lib.values()].map((h) => h.src.trim())].join("\n\n") + "\n"
+  const url = location.origin + location.pathname + "#hdl=" + b64e(all)
   try {
     await navigator.clipboard.writeText(url)
     $("shareBtn").textContent = "Link copied"

@@ -199,7 +199,13 @@ function tokenize(src) {
   return toks
 }
 
+// Parses the first chip in src. Use parseChips for files that hold several chips.
 export function parseHDL(src) {
+  return parseChips(src)[0]
+}
+
+// Parses every CHIP in src (students may paste helper chips below the main one).
+export function parseChips(src) {
   const toks = tokenize(src)
   let p = 0
   const peek = () => toks[p]
@@ -222,8 +228,18 @@ export function parseHDL(src) {
     return t.v
   }
 
+  const chips = []
+  do chips.push(parseOne())
+  while (peek().t !== "eof")
+  return chips
+
+  function parseOne() {
   const kw = ident('"CHIP"')
-  if (kw.v !== "CHIP") throw new HDLError(`An HDL file starts with "CHIP Name {" but this one starts with "${kw.v}".`, kw.line)
+  if (kw.v !== "CHIP")
+    throw new HDLError(
+      chips.length ? `Expected another "CHIP Name {" after the first chip, but found "${kw.v}".` : `An HDL file starts with "CHIP Name {" but this one starts with "${kw.v}".`,
+      kw.line,
+    )
   const nameTok = ident("the chip's name")
   expect("{")
 
@@ -292,6 +308,7 @@ export function parseHDL(src) {
   }
   expect("}", '"}" to close the chip')
   return { name: nameTok.v, line: nameTok.line, inputs, outputs, parts, builtin }
+  }
 
   function sub() {
     if (peek().v !== "[") return null
@@ -312,7 +329,9 @@ export function parseHDL(src) {
 // Signals: chip inputs, chip outputs, internal wires. Each has width and a value.
 // Every part pin connection is a "link": bits [pin.lo..pin.hi] of a part pin <-> bits [sig.lo..sig.hi] of a signal.
 
-export function compile(ast) {
+// lib: Map of chip name -> AST for the student's own helper chips. Built-in chips always win,
+// so each drawing checks one chip at a time; lib is only used for names with no built-in.
+export function compile(ast, lib = new Map(), _stack = []) {
   if (ast.builtin) throw new HDLError(`${ast.name} is a BUILTIN chip, so it has no parts to draw.`, ast.line)
   const signals = new Map()
   const addSig = (name, width, kind, line) => {
@@ -329,13 +348,15 @@ export function compile(ast) {
   const pendingReads = [] // internal reads to resolve after all drivers are known
 
   ast.parts.forEach((pp, idx) => {
-    const def = BUILTINS[pp.chip]
+    const def = BUILTINS[pp.chip] ?? compositeDef(pp, lib, [..._stack, ast.name])
     if (!def) {
-      const close = Object.keys(BUILTINS).find((k) => k.toLowerCase() === pp.chip.toLowerCase())
+      const close = [...Object.keys(BUILTINS), ...lib.keys()].find((k) => k.toLowerCase() === pp.chip.toLowerCase())
       throw new HDLError(
         `There is no chip called "${pp.chip}".`,
         pp.line,
-        close ? `Did you mean ${close}? Chip names are case-sensitive.` : "The viewer knows the chips from projects 1–3.",
+        close
+          ? `Did you mean ${close}? Chip names are case-sensitive.`
+          : `If ${pp.chip} is a chip you wrote, open its .hdl file too (Open files… lets you pick several), or paste it below this chip.`,
       )
     }
     const part = { id: `p${idx}`, chip: pp.chip, def, line: pp.line, ins: [], outs: [] }
@@ -451,6 +472,90 @@ export function compile(ast) {
   return { name: ast.name, inputs: ast.inputs, outputs: ast.outputs, signals, parts, order, warnings }
 }
 
+const compositeCache = new WeakMap() // lib -> Map(name -> def)
+
+function compositeDef(pp, lib, stack) {
+  const ast = lib.get(pp.chip)
+  if (!ast) return null
+  if (stack.includes(pp.chip))
+    throw new HDLError(`${pp.chip} uses itself (${[...stack, pp.chip].join(" → ")}). A chip can't contain itself.`, pp.line)
+  let cache = compositeCache.get(lib)
+  if (!cache) compositeCache.set(lib, (cache = new Map()))
+  if (cache.has(pp.chip)) return cache.get(pp.chip)
+  let net
+  try {
+    net = compile(ast, lib, stack)
+  } catch (e) {
+    if (!(e instanceof HDLError) || e.inChip) throw e
+    const err = new HDLError(`In your chip ${pp.chip}${e.line ? ` (line ${e.line} of ${ast.file ?? pp.chip + ".hdl"})` : ""}: ${e.message}`, pp.line, e.hint)
+    err.inChip = pp.chip
+    err.inChipLine = e.line
+    throw err
+  }
+  const def = makeComposite(pp.chip, ast, net)
+  cache.set(pp.chip, def)
+  return def
+}
+
+// Which chip inputs reach which outputs without passing through a clocked chip.
+function combInputs(net) {
+  const deps = new Map()
+  for (const p of net.inputs) deps.set(p.name, new Set([p.name]))
+  for (const part of net.order) {
+    const got = new Set()
+    for (const l of part.ins) {
+      if (l.const !== undefined) continue
+      if (part.def.clocked && !part.def.combDeps.includes(l.pin)) continue
+      for (const n of deps.get(l.sig) ?? []) got.add(n)
+    }
+    for (const l of part.outs) {
+      if (!deps.has(l.sig)) deps.set(l.sig, new Set())
+      for (const n of got) deps.get(l.sig).add(n)
+    }
+  }
+  const out = new Set()
+  for (const p of net.outputs) for (const n of deps.get(p.name) ?? []) out.add(n)
+  return [...out]
+}
+
+function makeComposite(name, ast, net) {
+  const clocked = net.parts.some((p) => p.def.clocked)
+  const def = {
+    name,
+    composite: true,
+    file: ast.file ?? null,
+    net,
+    inputs: net.inputs.map((p) => [p.name, p.width]),
+    outputs: net.outputs.map((p) => [p.name, p.width]),
+    clocked,
+    combDeps: clocked ? combInputs(net) : net.inputs.map((p) => p.name),
+    init: () => new Sim(net),
+    eval: (inp, sim) => {
+      for (const [n, v] of Object.entries(inp)) sim.values.set(n, v)
+      sim.eval()
+      const o = {}
+      for (const p of net.outputs) o[p.name] = sim.values.get(p.name)
+      return o
+    },
+    sample: (inp, sim) => {
+      for (const [n, v] of Object.entries(inp)) sim.values.set(n, v)
+      sim.tick()
+      return true
+    },
+    commit: (sim) => sim.tock(),
+    clone: (sim) => {
+      const c = new Sim(net)
+      c.restore(sim.snapshot())
+      return c
+    },
+  }
+  def.inMap = Object.fromEntries(def.inputs)
+  def.outMap = Object.fromEntries(def.outputs)
+  // combinational helper chips keep a Sim too (as scratch space), so give them one
+  if (!clocked) def.clocked = false
+  return def
+}
+
 function widthMsg(chip, c, pinW, sigW) {
   const pin = c.pinSub ? `${c.pin}[${c.pinSub.lo}${c.pinSub.hi !== c.pinSub.lo ? ".." + c.pinSub.hi : ""}]` : c.pin
   return `Width mismatch in ${chip}: ${pin} is ${pinW} bit${pinW > 1 ? "s" : ""} but "${c.sig}${c.sigSub ? `[${c.sigSub.lo}${c.sigSub.hi !== c.sigSub.lo ? ".." + c.sigSub.hi : ""}]` : ""}" is ${sigW}.`
@@ -509,7 +614,9 @@ export class Sim {
     this.pinVals = new Map() // partId -> {pin: value}
     this.state = new Map()
     this.pending = new Map()
-    for (const p of net.parts) if (p.def.clocked) this.state.set(p.id, p.def.init())
+    this.defs = new Map(net.parts.map((p) => [p.id, p.def]))
+    // clocked chips hold state; helper chips (composites) always keep their own inner Sim
+    for (const p of net.parts) if (p.def.clocked || p.def.composite) this.state.set(p.id, p.def.init())
     this.time = 0
     this.half = false // true after tick, before tock
     this.eval()
@@ -589,9 +696,15 @@ export class Sim {
     return this.half ? `${this.time}+` : `${this.time}`
   }
 
+  cloneState(id, v) {
+    const def = this.defs.get(id)
+    if (def.clone) return def.clone(v)
+    return typeof v === "object" ? { mem: v.mem.slice() } : v
+  }
+
   snapshot() {
     const state = new Map()
-    for (const [k, v] of this.state) state.set(k, typeof v === "object" ? { mem: v.mem.slice() } : v)
+    for (const [k, v] of this.state) state.set(k, this.cloneState(k, v))
     return {
       values: new Map(this.values),
       pinVals: new Map([...this.pinVals].map(([k, v]) => [k, { ...v }])),
@@ -606,7 +719,7 @@ export class Sim {
     this.values = new Map(snap.values)
     this.pinVals = new Map([...snap.pinVals].map(([k, v]) => [k, { ...v }]))
     this.state = new Map()
-    for (const [k, v] of snap.state) this.state.set(k, typeof v === "object" ? { mem: v.mem.slice() } : v)
+    for (const [k, v] of snap.state) this.state.set(k, this.cloneState(k, v))
     this.time = snap.time
     this.half = snap.half
     this.pending = new Map(snap.pending ?? [])
