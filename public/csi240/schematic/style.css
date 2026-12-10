@@ -238,6 +238,15 @@ svg text { font-family: var(--mono); fill: var(--ink); }
 .wire-hit { fill: none; stroke: transparent; stroke-width: 10; cursor: pointer; }
 .edge.hot .wire { stroke: var(--ink); stroke-width: 3; }
 .edge.hot .wire.one { stroke: var(--accent-ink); }
+.edge.snap .wire { transition: none; }
+/* signal flow: the new value is drawn along the wire from its source */
+.wave { pointer-events: none; }
+.wave .wire { transition: none; }
+.wave-erase { fill: none; stroke: var(--paper); stroke-width: 4; stroke-linejoin: round; }
+.wave-erase.bus { stroke-width: 6; }
+.spark { fill: none; stroke: var(--ink-2); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.spark.bus { stroke-width: 5.5; }
+.spark.one { stroke: var(--accent-ink); }
 .dot { fill: var(--wire0); }
 .dot.one { fill: var(--accent); }
 .slice { font-size: 9.5px; fill: var(--ink-2); }
@@ -334,5 +343,6 @@ dialog form { text-align: right; margin-top: 10px; }
   .tagline { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wire, .canvas.stale svg { transition: none; }
+  .canvas.stale svg { transition: none; }
+  .wire { transition: stroke 0.2s, stroke-width 0.2s; }
 }

@@ -1,7 +1,7 @@
 // CSI 240 schematic viewer: UI, layout (ELK) and SVG drawing.
-import { parseChips, compile, Sim, runTest, HDLError } from "./hdl-core.js?v=11"
-import { OFFICIAL } from "./official-tests.js?v=11"
-import { DEMOS } from "./demos.js?v=11"
+import { parseChips, compile, Sim, runTest, HDLError } from "./hdl-core.js?v=12"
+import { OFFICIAL } from "./official-tests.js?v=12"
+import { DEMOS } from "./demos.js?v=12"
 
 const $ = (id) => document.getElementById(id)
 const SVGNS = "http://www.w3.org/2000/svg"
@@ -23,7 +23,7 @@ const st = {
   fileTest: null, // user-opened {tst, cmp, name}
   result: null, selRow: -1,
   view: { x: 0, y: 0, k: 1 },
-  timers: [], gen: 0,
+  timers: [], flows: [],
   lastErrorLine: null,
   lib: new Map(), // your own helper chips opened from files: name -> {src, file}
   editorHelpers: [], // helper chips pasted below the main chip in the editor
@@ -269,17 +269,17 @@ function buildGraph(net) {
           layoutOptions: { "elk.portConstraints": "FIXED_POS" },
         })
         source = `${kid}.o`
-        Object.assign(m, { kind: "const", value: l.const })
+        Object.assign(m, { kind: "const", value: l.const, src: kid })
       } else {
         const s = net.signals.get(l.sig)
         if (s.kind === "in") {
           source = `in:${s.name}.o`
-          Object.assign(m, { kind: "in", sig: s.name, slo: l.slo, srcLabel: sliceText(s.name, l.slo, l.shi, s.width) })
+          Object.assign(m, { kind: "in", src: `in:${s.name}`, sig: s.name, slo: l.slo, srcLabel: sliceText(s.name, l.slo, l.shi, s.width) })
         } else {
           const d = s.driver
           source = `${d.part}.${d.pin}`
           const dpw = net.parts.find((p) => p.id === d.part).def.outMap[d.pin]
-          Object.assign(m, { kind: "wire", sig: s.name, srcLabel: sliceText(d.pin, d.plo, d.phi, dpw) })
+          Object.assign(m, { kind: "wire", src: d.part, sig: s.name, srcLabel: sliceText(d.pin, d.plo, d.phi, dpw) })
         }
       }
       const id = `e${ei++}`
@@ -292,7 +292,7 @@ function buildGraph(net) {
       const pinW = part.def.outMap[l.pin]
       const id = `e${ei++}`
       meta.set(id, {
-        kind: "out", sig: s.name, part: part.id, pin: l.pin, plo: l.plo, bits: l.phi - l.plo + 1,
+        kind: "out", src: part.id, dst: `out:${s.name}`, sig: s.name, part: part.id, pin: l.pin, plo: l.plo, bits: l.phi - l.plo + 1,
         srcLabel: sliceText(l.pin, l.plo, l.phi, pinW), dstLabel: sliceText(s.name, l.slo, l.shi, s.width),
       })
       edges.push({ id, sources: [`${part.id}.${l.pin}`], targets: [outPort.get(l)] })
@@ -334,6 +334,7 @@ function signature(net) {
 
 function render(built, laid) {
   const { meta, geos, io, consts } = built
+  stopFlow()
   ui.tip.hidden = true
   ui.vp.replaceChildren()
   const gEdges = el("g", { class: "edges" }, ui.vp)
@@ -378,7 +379,9 @@ function render(built, laid) {
     }
     minX = Math.min(minX, sec.startPoint.x)
     maxX = Math.max(maxX, sec.startPoint.x)
-    const rec = { g, path, dots, tag, meta: m, x: sec.startPoint.x, value: null }
+    let len = 0
+    for (let i = 1; i < pts.length; i++) len += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y)
+    const rec = { g, path, hit, d, len, dots, tag, meta: m, x: sec.startPoint.x, value: null }
     els.edges.set(e.id, rec)
     hit.addEventListener("pointerenter", (ev) => showEdgeTip(ev, rec))
     hit.addEventListener("pointermove", moveTip)
@@ -475,47 +478,231 @@ function paintEdge(rec, v) {
   const on = v !== 0
   rec.path.classList.toggle("one", on)
   for (const d of rec.dots) d.classList.toggle("one", on)
-  if (rec.tag) {
-    const s = fmt(v, rec.meta.bits)
-    const w = Math.max(24, s.length * 6.1 + 10)
-    rec.tag.style.display = w > rec.tag._maxLen ? "none" : ""
-    rec.tag._text.textContent = s
-    rec.tag._rect.setAttribute("x", -w / 2)
-    rec.tag._rect.setAttribute("width", w)
-    rec.tag.classList.toggle("one", on)
+  if (rec.tag) paintTag(rec, v)
+}
+
+/* ---------- signal flow ----------
+ * A change travels: each wire that changed draws its new value from its
+ * source end to its far end, and a part passes the change on only after its
+ * input wires have arrived. Wires that did not change stay still, so the
+ * animation shows exactly which path a change took.
+ */
+const FLOW = { gate: 80, maxMs: 950, msPerPx: 0.9, minMsPerPx: 0.32 }
+
+function stopFlow() {
+  for (const t of st.timers) clearTimeout(t)
+  st.timers = []
+  for (const f of st.flows ?? []) f.finish()
+  st.flows = []
+}
+
+function later(ms, fn) {
+  st.timers.push(setTimeout(fn, ms))
+}
+
+// A part or output flashes in the accent colour and settles back.
+// Built with Web Animations so every flash is scheduled up front on one clock.
+const PULSE = {
+  pass: { sel: ".body, .bubble", ms: 300 },
+  clocked: { sel: ".body, .stub", ms: 480, fill: true },
+  arrive: { sel: ".box", ms: 400 },
+  sampled: { sel: ".state", ms: 520, text: true },
+}
+function pulse(g, kind, delay = 0) {
+  const p = PULSE[kind]
+  const css = getComputedStyle(document.documentElement)
+  const accent = css.getPropertyValue("--accent").trim()
+  const soft = css.getPropertyValue("--accent-soft").trim()
+  const timing = { duration: p.ms, delay, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+  for (const t of g.querySelectorAll(p.sel)) {
+    // colour only: animating stroke width re-rasterises the whole drawing
+    const k = p.text ? { fill: accent } : { stroke: accent }
+    if (p.fill && t.classList.contains("body")) k.fill = soft
+    const a = t.animate([k, {}], timing)
+    st.flows.push({ finish: () => a.cancel() })
   }
 }
 
-function updateValues(animate) {
+// Draw the new value along one wire: an eraser in the paper colour, the new
+// stroke on top, and a short spark at the front. All three share one dash clock.
+function flowEdge(rec, v, startMs, durMs) {
+  const L = Math.max(1, rec.len)
+  const bus = rec.meta.bits > 1
+  const one = v !== 0
+  const wave = document.createElementNS(SVGNS, "g")
+  wave.setAttribute("class", "wave")
+  const mk = (cls) => {
+    const p = document.createElementNS(SVGNS, "path")
+    p.setAttribute("d", rec.d)
+    p.setAttribute("class", cls)
+    wave.appendChild(p)
+    return p
+  }
+  const erase = mk("wave-erase" + (bus ? " bus" : ""))
+  const line = mk("wire" + (bus ? " bus" : "") + (one ? " one" : ""))
+  const spark = mk("spark" + (one ? " one" : "") + (bus ? " bus" : ""))
+  rec.g.insertBefore(wave, rec.hit)
+  const S = 16
+  for (const p of [erase, line]) {
+    p.style.strokeDasharray = `${L} ${L + 2}`
+    p.style.strokeDashoffset = L
+  }
+  spark.style.strokeDasharray = `${S} ${L + S + 4}`
+  spark.style.strokeDashoffset = S
+  spark.style.opacity = 0
+  const timing = { duration: durMs, delay: startMs, easing: "linear", fill: "both" }
+  const anims = [
+    erase.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], timing),
+    line.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], timing),
+    spark.animate(
+      [
+        { strokeDashoffset: S, opacity: 0 },
+        { strokeDashoffset: S - L * 0.08, opacity: 1, offset: 0.08 },
+        { strokeDashoffset: S - L * 0.92, opacity: 1, offset: 0.92 },
+        { strokeDashoffset: S - L, opacity: 0 },
+      ],
+      timing,
+    ),
+  ]
+  let done = false
+  const f = {
+    finish() {
+      if (done) return
+      done = true
+      for (const a of anims) a.cancel()
+      rec.g.classList.add("snap")
+      paintEdge(rec, v)
+      wave.remove()
+      requestAnimationFrame(() => rec.g.classList.remove("snap"))
+    },
+  }
+  anims[1].onfinish = () => f.finish()
+  later(startMs + durMs + 80, () => f.finish())
+  // junction dots and the bus value change as the front passes them
+  later(startMs + durMs * 0.5, () => {
+    if (done) return
+    for (const dt of rec.dots) dt.classList.toggle("one", one)
+    if (rec.tag) paintTag(rec, v)
+  })
+  st.flows.push(f)
+  return anims[1]
+}
+
+function paintTag(rec, v) {
+  const s = fmt(v, rec.meta.bits)
+  const w = Math.max(24, s.length * 6.1 + 10)
+  rec.tag.style.display = w > rec.tag._maxLen ? "none" : ""
+  rec.tag._text.textContent = s
+  rec.tag._rect.setAttribute("x", -w / 2)
+  rec.tag._rect.setAttribute("width", w)
+  rec.tag.classList.toggle("one", v !== 0)
+}
+
+function paintOut(name, rec) {
+  const v = st.sim.values.get(name)
+  rec.txt.textContent = fmt(v, rec.info.width)
+  rec.g.classList.toggle("one", v !== 0)
+}
+
+// Work out when each changed wire starts and how long it takes.
+// Times are in pixels of wire (plus a fixed cost per part), scaled to ms later.
+function planFlow(changed, cause) {
+  const byDst = new Map()
+  for (const c of changed) {
+    const k = c.rec.meta.dst
+    if (!byDst.has(k)) byDst.set(k, [])
+    byDst.get(k).push(c)
+  }
+  const arrive = new Map() // node id -> px time the change is ready to leave it
+  const nodeTime = (id) => {
+    if (arrive.has(id)) return arrive.get(id)
+    return id.startsWith("in:") || id.startsWith("k") ? 0 : null
+  }
+  const clockedRoot = cause === "tock"
+  for (const part of st.net.order) {
+    const ins = byDst.get(part.id) ?? []
+    let t = 0
+    if (!(clockedRoot && part.def.clocked)) {
+      for (const c of ins) {
+        const s = nodeTime(c.rec.meta.src)
+        if (s !== null) t = Math.max(t, s + c.rec.len)
+      }
+    }
+    // clocked parts start their change on the clock edge, after a short beat
+    const lead = clockedRoot && part.def.clocked ? FLOW.gate * 2 : 0
+    arrive.set(part.id, (ins.length || lead ? t + FLOW.gate : 0) + lead)
+  }
+  let max = 0
+  for (const c of changed) {
+    const s = nodeTime(c.rec.meta.src) ?? 0
+    c.start = s
+    c.end = s + c.rec.len
+    max = Math.max(max, c.end)
+  }
+  return { arrive, max }
+}
+
+function updateValues(animate, cause = "input") {
   if (!st.els || !st.sim) return
-  const gen = ++st.gen
-  for (const t of st.timers) clearTimeout(t)
-  st.timers = []
-  const span = Math.max(1, st.els.maxX - st.els.minX)
-  const rippleMs = animate && st.ripple && !matchMedia("(prefers-reduced-motion: reduce)").matches ? 420 : 0
+  stopFlow()
+  const motion = animate && st.ripple && !matchMedia("(prefers-reduced-motion: reduce)").matches
+  const changed = []
   for (const rec of st.els.edges.values()) {
     const v = edgeValue(rec.meta)
     if (rec.value === v) continue
-    if (rippleMs && rec.value !== null) {
-      const delay = ((rec.x - st.els.minX) / span) * rippleMs
-      st.timers.push(setTimeout(() => gen === st.gen && paintEdge(rec, v), delay))
-    } else paintEdge(rec, v)
+    if (motion && rec.value !== null) changed.push({ rec, v })
+    else paintEdge(rec, v)
   }
   for (const [name, rec] of st.els.ins) {
     const v = st.sim.values.get(name)
     rec.txt.textContent = fmt(v, rec.info.width)
     rec.g.classList.toggle("one", v !== 0)
   }
-  const outPaint = () => {
-    for (const [name, rec] of st.els.outs) {
-      const v = st.sim.values.get(name)
-      rec.txt.textContent = fmt(v, rec.info.width)
-      rec.g.classList.toggle("one", v !== 0)
+
+  if (motion && cause !== "tick") {
+    if (cause === "tock") {
+      for (const rec of st.els.parts.values()) if (rec.part.def.clocked) pulse(rec.g, "clocked")
     }
+    const { arrive, max } = planFlow(changed, cause)
+    const k = Math.max(FLOW.minMsPerPx, Math.min(FLOW.msPerPx, FLOW.maxMs / Math.max(1, max)))
+    let lastMs = 0
+    for (const c of changed) {
+      c.startMs = c.start * k
+      c.endMs = c.startMs + Math.max(60, c.rec.len * k)
+      lastMs = Math.max(lastMs, c.endMs)
+      c.anim = flowEdge(c.rec, c.v, c.startMs, c.endMs - c.startMs)
+    }
+    // a part flashes as the change reaches it and passes through
+    const srcs = new Set(changed.map((c) => c.rec.meta.src))
+    for (const [id, rec] of st.els.parts) {
+      if (!srcs.has(id) || rec.part.def.clocked && cause === "tock") continue
+      pulse(rec.g, "pass", (arrive.get(id) - FLOW.gate) * k)
+    }
+    // each output takes its new value the moment its last changed wire lands
+    const outLast = new Map()
+    for (const c of changed) {
+      if (c.rec.meta.kind !== "out") continue
+      const prev = outLast.get(c.rec.meta.sig)
+      if (!prev || c.endMs > prev.endMs) outLast.set(c.rec.meta.sig, c)
+    }
+    const gen = (st.flowGen = (st.flowGen ?? 0) + 1)
+    for (const [name, rec] of st.els.outs) {
+      const c = outLast.get(name)
+      if (!c) { paintOut(name, rec); continue }
+      const commit = () => { if (gen === st.flowGen) paintOut(name, rec) }
+      c.anim.finished.then(commit, commit)
+      pulse(rec.g, "arrive", c.endMs)
+    }
+    later(lastMs, markExpected)
+  } else {
+    for (const c of changed) paintEdge(c.rec, c.v)
+    for (const [name, rec] of st.els.outs) paintOut(name, rec)
     markExpected()
+    if (motion && cause === "tick") {
+      for (const rec of st.els.parts.values()) if (rec.part.def.clocked) pulse(rec.g, "sampled")
+    }
   }
-  if (rippleMs) st.timers.push(setTimeout(() => gen === st.gen && outPaint(), rippleMs))
-  else outPaint()
+
   for (const rec of st.els.parts.values()) {
     if (!rec.state || rec.part.def.composite) continue
     const s = st.sim.partState(rec.part.id)
@@ -1082,9 +1269,9 @@ $("clearTestBtn").onclick = () => {
 /* Clock controls                                                      */
 /* ================================================================== */
 
-$("tickBtn").onclick = () => { leaveRowView(); if (!st.sim.half) { st.sim.tick(); updateValues(true) } }
-$("tockBtn").onclick = () => { leaveRowView(); if (st.sim.half) { st.sim.tock(); updateValues(true) } }
-$("cycleBtn").onclick = () => { leaveRowView(); if (!st.sim.half) st.sim.tick(); st.sim.tock(); updateValues(true) }
+$("tickBtn").onclick = () => { leaveRowView(); if (!st.sim.half) { st.sim.tick(); updateValues(true, "tick") } }
+$("tockBtn").onclick = () => { leaveRowView(); if (st.sim.half) { st.sim.tock(); updateValues(true, "tock") } }
+$("cycleBtn").onclick = () => { leaveRowView(); if (!st.sim.half) st.sim.tick(); st.sim.tock(); updateValues(true, "tock") }
 $("resetBtn").onclick = () => {
   leaveRowView()
   const sim = new Sim(st.net)
