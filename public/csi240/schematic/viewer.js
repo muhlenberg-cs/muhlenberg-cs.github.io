@@ -1,13 +1,15 @@
 // CSI 240 schematic viewer: UI, layout (ELK) and SVG drawing.
-import { parseChips, compile, Sim, runTest, HDLError } from "./hdl-core.js?v=12"
-import { OFFICIAL } from "./official-tests.js?v=12"
-import { DEMOS } from "./demos.js?v=12"
+import { parseChips, compile, Sim, runTest, HDLError } from "./hdl-core.js?v=13"
+import { OFFICIAL } from "./official-tests.js?v=13"
+import { DEMOS } from "./demos.js?v=13"
 
 const $ = (id) => document.getElementById(id)
 const SVGNS = "http://www.w3.org/2000/svg"
 const MASK = (w) => (w >= 32 ? 0xffffffff : (1 << w) - 1)
 const CHAR = 6.7 // approx width of an 11px mono character
 const elk = new ELK()
+// Inside the IDE (?embed=1) the page shows only the drawing; the IDE sends the HDL, inputs and theme.
+const EMBED = new URLSearchParams(location.search).get("embed") === "1"
 
 const ui = {
   hdl: $("hdl"), gutter: $("gutter"), messages: $("messages"), svg: $("svg"), vp: $("viewport"),
@@ -28,10 +30,11 @@ const st = {
   lib: new Map(), // your own helper chips opened from files: name -> {src, file}
   editorHelpers: [], // helper chips pasted below the main chip in the editor
 }
-try {
+// The IDE sends helper chips with the source, so an embedded viewer never reads or writes the saved ones.
+if (!EMBED) try {
   for (const [n, v] of JSON.parse(localStorage.getItem("csi240-schematic-lib") ?? "[]")) st.lib.set(n, v)
 } catch {}
-const saveLib = () => { try { localStorage.setItem("csi240-schematic-lib", JSON.stringify([...st.lib])) } catch {} }
+const saveLib = () => { if (!EMBED) try { localStorage.setItem("csi240-schematic-lib", JSON.stringify([...st.lib])) } catch {} }
 
 /* ================================================================== */
 /* Number formatting                                                  */
@@ -159,11 +162,12 @@ function drawPart(g, part, geo) {
     })
     text(g, w / 2, h - 11, "sel", { class: "glyph", "text-anchor": "middle" })
   } else {
-    el("rect", { class: "body", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx: 4 }, g)
+    const rx = st.corner.part
+    el("rect", { class: "body", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx }, g)
     if (part.def.composite) {
       // your own chip: a second inner outline, like a sub-drawing
       g.classList.add("composite")
-      el("rect", { class: "inner", x: 3.5, y: 3.5, width: w - 7, height: h - 7, rx: 2.5 }, g)
+      el("rect", { class: "inner", x: 3.5, y: 3.5, width: w - 7, height: h - 7, rx: Math.max(0, rx - 1.5) }, g)
     }
     text(g, w / 2, 15, part.chip, { class: "title", "text-anchor": "middle" })
     el("line", { x1: 0.5, x2: w - 0.5, y1: 21.5, y2: 21.5, stroke: "var(--hair)" }, g)
@@ -320,7 +324,7 @@ function buildGraph(net) {
     children,
     edges,
   }
-  return { graph, meta, geos, io, consts }
+  return { graph, meta, geos, io, consts, net }
 }
 
 function signature(net) {
@@ -332,8 +336,90 @@ function signature(net) {
 /* Render                                                              */
 /* ================================================================== */
 
+/* ---------- corners ----------
+ * The IDE's corner setting reaches the drawing as two unitless numbers:
+ * --corner-part (part boxes; today's 4 when unset) and --corner-wire (wire bends; sharp when unset).
+ */
+function cornerVar(name, fallback) {
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name))
+  return Number.isFinite(v) && v >= 0 ? v : fallback
+}
+
+const ptKey = (p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+
+// Drop repeated points and points in the middle of a straight run, so every inner point is a real bend.
+function cleanPoints(pts) {
+  const out = []
+  for (const p of pts) {
+    const a = out[out.length - 1]
+    if (a && Math.abs(a.x - p.x) < 0.05 && Math.abs(a.y - p.y) < 0.05) continue
+    const b = out[out.length - 2]
+    if (a && b && ((Math.abs(b.x - a.x) < 0.05 && Math.abs(a.x - p.x) < 0.05) || (Math.abs(b.y - a.y) < 0.05 && Math.abs(a.y - p.y) < 0.05))) out.pop()
+    out.push(p)
+  }
+  return out
+}
+
+// Radius for each bend of each wire. A bend gets at most half of each segment next to it, and a corner
+// that several wires share (one trunk) gets the smallest of their radii, so they draw as one line.
+// Bends on a junction dot stay sharp: there the wires split, and the dot sits on the corner.
+function planBends(edges, r) {
+  const jun = []
+  for (const e of edges) for (const p of e.junctionPoints ?? []) jun.push(p)
+  const onDot = (p) => jun.some((q) => Math.abs(q.x - p.x) < 0.75 && Math.abs(q.y - p.y) < 0.75)
+  // distance from corner p to the nearest dot on the straight segment p–a (the arc must end before it)
+  const dotRoom = (p, a) => {
+    let room = Infinity
+    for (const q of jun) {
+      const onSeg = Math.abs(p.x - a.x) < 0.05
+        ? Math.abs(q.x - p.x) < 0.75 && (q.y - p.y) * (q.y - a.y) <= 0
+        : Math.abs(q.y - p.y) < 0.75 && (q.x - p.x) * (q.x - a.x) <= 0
+      if (onSeg) room = Math.min(room, Math.hypot(q.x - p.x, q.y - p.y))
+    }
+    return room
+  }
+  const plans = new Map()
+  const shared = new Map() // bend position -> smallest radius
+  for (const e of edges) {
+    const sec = e.sections?.[0]
+    if (!sec) continue
+    const pts = cleanPoints([sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint])
+    const radii = pts.map((p, i) => {
+      if (i === 0 || i === pts.length - 1 || onDot(p)) return 0
+      const a = pts[i - 1], b = pts[i + 1]
+      const rr = Math.min(r, Math.hypot(p.x - a.x, p.y - a.y) / 2, Math.hypot(b.x - p.x, b.y - p.y) / 2, dotRoom(p, a), dotRoom(p, b))
+      const k = ptKey(p)
+      shared.set(k, Math.min(shared.get(k) ?? Infinity, rr))
+      return rr
+    })
+    plans.set(e.id, { pts, radii })
+  }
+  for (const { pts, radii } of plans.values()) radii.forEach((rr, i) => { if (rr > 0) radii[i] = shared.get(ptKey(pts[i])) })
+  return plans
+}
+
+// An orthogonal wire with each bend drawn as a quarter circle of its planned radius.
+function roundedPath({ pts, radii }) {
+  const f = (n) => n.toFixed(1)
+  let d = `M${f(pts[0].x)} ${f(pts[0].y)}`
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i], rr = radii[i]
+    if (!(rr >= 0.5)) { d += ` L${f(p.x)} ${f(p.y)}`; continue }
+    const a = pts[i - 1], b = pts[i + 1]
+    const l1 = Math.hypot(p.x - a.x, p.y - a.y), l2 = Math.hypot(b.x - p.x, b.y - p.y)
+    const u = { x: (p.x - a.x) / l1, y: (p.y - a.y) / l1 }, v = { x: (b.x - p.x) / l2, y: (b.y - p.y) / l2 }
+    const sweep = u.x * v.y - u.y * v.x > 0 ? 1 : 0
+    d += ` L${f(p.x - u.x * rr)} ${f(p.y - u.y * rr)} A${f(rr)} ${f(rr)} 0 0 ${sweep} ${f(p.x + v.x * rr)} ${f(p.y + v.y * rr)}`
+  }
+  return d
+}
+
 function render(built, laid) {
   const { meta, geos, io, consts } = built
+  st.built = built
+  st.laid = laid
+  st.corner = { part: cornerVar("--corner-part", 4), wire: cornerVar("--corner-wire", 0) }
+  const bends = st.corner.wire > 0 ? planBends(laid.edges, st.corner.wire) : null
   stopFlow()
   ui.tip.hidden = true
   ui.vp.replaceChildren()
@@ -350,7 +436,7 @@ function render(built, laid) {
     const sec = e.sections?.[0]
     if (!sec) continue
     const pts = [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint]
-    const d = pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ")
+    const d = bends ? roundedPath(bends.get(e.id)) : pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ")
     const bus = m.bits > 1
     const path = el("path", { class: "wire" + (bus ? " bus" : ""), d }, g)
     const hit = el("path", { class: "wire-hit", d }, g)
@@ -372,15 +458,17 @@ function render(built, laid) {
       }
       if (best && best.len > 40) {
         tag = el("g", { class: "bustag", transform: `translate(${best.x.toFixed(1)} ${best.y.toFixed(1)})` }, gTags)
-        tag._rect = el("rect", { x: -20, y: -8, width: 40, height: 16, rx: 3 }, tag)
+        tag._rect = el("rect", { x: -20, y: -8, width: 40, height: 16, rx: Math.min(8, st.corner.part * 0.75) }, tag)
         tag._text = text(tag, 0, 3.5, "", { "text-anchor": "middle" })
         tag._maxLen = best.len - 8
       }
     }
     minX = Math.min(minX, sec.startPoint.x)
     maxX = Math.max(maxX, sec.startPoint.x)
+    // the flow animation draws along the real path, rounded bends included
     let len = 0
-    for (let i = 1; i < pts.length; i++) len += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y)
+    try { len = path.getTotalLength() } catch {}
+    if (!(len > 0)) for (let i = 1; i < pts.length; i++) len += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y)
     const rec = { g, path, hit, d, len, dots, tag, meta: m, x: sec.startPoint.x, value: null }
     els.edges.set(e.id, rec)
     hit.addEventListener("pointerenter", (ev) => showEdgeTip(ev, rec))
@@ -398,18 +486,30 @@ function render(built, laid) {
     } else if (consts.has(c.id)) {
       const k = consts.get(c.id)
       g.classList.add("const")
-      el("rect", { x: 0.5, y: 0.5, width: c.width - 1, height: c.height - 1, rx: 3 }, g)
+      el("rect", { x: 0.5, y: 0.5, width: c.width - 1, height: c.height - 1, rx: st.corner.part * 0.75 }, g)
       text(g, c.width / 2, 11.5, k.label, { "text-anchor": "middle" })
     } else {
-      const part = st.net.parts.find((p) => p.id === c.id)
+      const part = built.net.parts.find((p) => p.id === c.id)
       const geo = geos.get(c.id)
       const refs = drawPart(g, part, geo)
       els.parts.set(c.id, { g, part, ...refs })
-      g.addEventListener("pointerenter", (ev) => showPartTip(ev, part))
+      // An edit that keeps the structure skips the redraw, so look the part up
+      // again when it is used: its line may have moved.
+      const cur = () => st.net?.parts.find((p) => p.id === c.id) ?? part
+      g.addEventListener("pointerenter", (ev) => showPartTip(ev, cur()))
       g.addEventListener("pointermove", moveTip)
       g.addEventListener("pointerleave", () => hideTip())
-      g.addEventListener("click", (ev) => { ev.stopPropagation(); gotoLine(part.line) })
-      if (part.def.composite) g.addEventListener("dblclick", (ev) => { ev.stopPropagation(); openHelper(part.chip) })
+      g.addEventListener("click", (ev) => {
+        ev.stopPropagation()
+        const line = cur().line
+        if (EMBED) toParent({ type: "csi240:goto", line })
+        else gotoLine(line)
+      })
+      if (part.def.composite) g.addEventListener("dblclick", (ev) => {
+        ev.stopPropagation()
+        if (EMBED) toParent({ type: "csi240:open", chip: part.chip })
+        else openHelper(part.chip)
+      })
     }
   }
   st.els = els
@@ -420,17 +520,20 @@ function drawIO(g, c, info, els) {
   const isIn = info.kind === "in"
   g.classList.add("io", isIn ? "input" : "output")
   const w = c.width, h = c.height
-  el("rect", { class: "box", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx: 13 }, g)
+  // today's look at the default 4: pill-shaped boxes and switches, slightly rounded value boxes
+  const k = st.corner.part
+  const rBox = Math.min(13, k * 3.25), rSw = Math.min(9, k * 2.25), rVal = Math.min(7, k)
+  el("rect", { class: "box", x: 0.5, y: 0.5, width: w - 1, height: h - 1, rx: rBox }, g)
   const rec = { g, info }
   const valW = info.valW
   if (isIn) {
     text(g, 11, 17, info.name, { class: "name" })
     const vx = w - valW - 5
     if (info.width === 1) {
-      rec.sw = el("rect", { class: "sw", x: vx, y: 4, width: valW, height: 18, rx: 9 }, g)
+      rec.sw = el("rect", { class: "sw", x: vx, y: 4, width: valW, height: 18, rx: rSw }, g)
       rec.txt = text(g, vx + valW / 2, 17, "0", { class: "swtxt", "text-anchor": "middle" })
     } else {
-      rec.sw = el("rect", { class: "valbox", x: vx, y: 4, width: valW, height: 18, rx: 4 }, g)
+      rec.sw = el("rect", { class: "valbox", x: vx, y: 4, width: valW, height: 18, rx: rVal }, g)
       rec.txt = text(g, vx + valW - 5, 17, "0", { class: "val", "text-anchor": "end" })
       text(g, 11 + info.name.length * CHAR + 2, 10, String(info.width), { class: "slice" })
     }
@@ -446,10 +549,10 @@ function drawIO(g, c, info, els) {
     const vx = 5
     const dy = (h - 26) / 2
     if (info.width === 1) {
-      rec.sw = el("rect", { class: "sw", x: vx, y: 4 + dy, width: valW, height: 18, rx: 9 }, g)
+      rec.sw = el("rect", { class: "sw", x: vx, y: 4 + dy, width: valW, height: 18, rx: rSw }, g)
       rec.txt = text(g, vx + valW / 2, 17 + dy, "0", { class: "swtxt", "text-anchor": "middle" })
     } else {
-      rec.sw = el("rect", { class: "valbox", x: vx + 6, y: 4 + dy, width: valW, height: 18, rx: 4 }, g)
+      rec.sw = el("rect", { class: "valbox", x: vx + 6, y: 4 + dy, width: valW, height: 18, rx: rVal }, g)
       rec.txt = text(g, vx + 6 + valW - 5, 17 + dy, "0", { class: "val", "text-anchor": "end" })
     }
     text(g, vx + valW + (info.width === 1 ? 7 : 13), 17 + dy, info.name, { class: "name" })
@@ -644,6 +747,8 @@ function planFlow(changed, cause) {
 
 function updateValues(animate, cause = "input") {
   if (!st.els || !st.sim) return
+  // a chip with a new structure is still being laid out: the drawing on screen belongs to the old one
+  if ((st.sim.net._drawSig ??= signature(st.sim.net)) !== st.sig) return
   stopFlow()
   const motion = animate && st.ripple && !matchMedia("(prefers-reduced-motion: reduce)").matches
   const changed = []
@@ -800,11 +905,17 @@ function onInputClick(info, g) {
   ui.tip.hidden = true
   leaveRowView()
   if (info.width === 1) {
-    st.sim.setInput(info.name, st.sim.values.get(info.name) ^ 1)
+    setInput(info.name, st.sim.values.get(info.name) ^ 1)
     afterInputChange()
     return
   }
   openPop(info, g)
+}
+
+// Set one of the chip's inputs from the drawing. Inside the IDE, the IDE's input pin follows.
+function setInput(name, v) {
+  st.sim.setInput(name, v)
+  toParent({ type: "csi240:input", name, value: st.sim.values.get(name) })
 }
 
 function afterInputChange() {
@@ -839,7 +950,7 @@ function openPop(info, g) {
       b.className = on ? "one" : ""
       b.title = `${info.name}[${i}]`
       b.addEventListener("click", () => {
-        st.sim.setInput(info.name, st.sim.values.get(info.name) ^ (1 << i))
+        setInput(info.name, st.sim.values.get(info.name) ^ (1 << i))
         input.value = fmt(st.sim.values.get(info.name), w)
         draw()
         afterInputChange()
@@ -855,7 +966,7 @@ function openPop(info, g) {
     const v = parseNum(input.value, w)
     if (v === null) { input.style.borderColor = "var(--bad)"; return false }
     input.style.borderColor = ""
-    st.sim.setInput(info.name, v)
+    setInput(info.name, v)
     draw()
     afterInputChange()
     return true
@@ -900,6 +1011,7 @@ function fit() {
   applyView()
 }
 function zoomAt(cx, cy, f) {
+  st.autoFit = false // the student chose a view: keep it when the pane resizes
   const v = st.view
   const k = Math.min(4, Math.max(0.15, v.k * f))
   v.x = cx - ((cx - v.x) * k) / v.k
@@ -915,6 +1027,7 @@ ui.canvas.addEventListener("wheel", (ev) => {
     zoomAt(ev.clientX - r.left, ev.clientY - r.top, Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.01)))
   } else {
     // two-finger scroll or wheel pans
+    st.autoFit = false
     st.view.x -= ev.deltaX
     st.view.y -= ev.deltaY
     applyView()
@@ -932,6 +1045,7 @@ ui.canvas.addEventListener("pointermove", (ev) => {
   if (!drag.moved && Math.hypot(dx, dy) < 3) return
   if (!drag.moved) ui.canvas.setPointerCapture(drag.id) // capture only once it's a real drag, so clicks reach parts
   drag.moved = true
+  st.autoFit = false
   ui.canvas.classList.add("panning")
   st.view.x = drag.vx + dx
   st.view.y = drag.vy + dy
@@ -940,7 +1054,7 @@ ui.canvas.addEventListener("pointermove", (ev) => {
 const endDrag = () => { drag = null; ui.canvas.classList.remove("panning") }
 ui.canvas.addEventListener("pointerup", endDrag)
 ui.canvas.addEventListener("pointercancel", endDrag)
-$("fitBtn").onclick = fit
+$("fitBtn").onclick = () => { st.autoFit = true; fit() }
 $("zoomIn").onclick = () => { const r = ui.canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25) }
 $("zoomOut").onclick = () => { const r = ui.canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 0.8) }
 new ResizeObserver(() => { if (st.autoFit) fit() }).observe(ui.canvas)
@@ -971,7 +1085,7 @@ ui.hdl.addEventListener("input", () => {
   updateGutter(null)
   clearTimeout(debounce)
   debounce = setTimeout(() => rebuild({ fromTyping: true }), 350)
-  try { localStorage.setItem("csi240-schematic-hdl", ui.hdl.value) } catch {}
+  if (!EMBED) try { localStorage.setItem("csi240-schematic-hdl", ui.hdl.value) } catch {}
 })
 
 function gotoLine(line) {
@@ -1052,6 +1166,7 @@ async function rebuild({ fromTyping = false, forceLayout = false } = {}) {
     st.lastErrorLine = err.line
     updateGutter(err.line)
     showMessages([{ type: "error", text: err.message, line: err.line, hint: err.hint }])
+    embedError(err.message, err.line)
     if (st.els) ui.canvas.classList.add("stale")
     else ui.empty.hidden = false
     // still show a stub's name so the test panel knows what chip this is
@@ -1062,6 +1177,7 @@ async function rebuild({ fromTyping = false, forceLayout = false } = {}) {
     return
   }
   st.lastErrorLine = null
+  if (EMBED) ui.banner.hidden = true
   ui.canvas.classList.remove("stale")
   ui.empty.hidden = true
   const msgs = net.warnings.map((w) => ({ type: "warn", text: w.msg, line: w.line }))
@@ -1088,6 +1204,7 @@ async function rebuild({ fromTyping = false, forceLayout = false } = {}) {
       laid = await elk.layout(built.graph)
     } catch (e) {
       showMessages([{ type: "error", text: "The layout engine could not draw this chip: " + (e.message ?? e) }])
+      embedError("The layout engine could not draw this chip: " + (e.message ?? e))
       return
     }
     if (st.net !== net) return // a newer edit arrived while laying out
@@ -1099,7 +1216,16 @@ async function rebuild({ fromTyping = false, forceLayout = false } = {}) {
   }
   updateValues(false)
   refreshTestSource(net.name)
-  if (st.test) runCurrentTest(false)
+  if (st.test && !EMBED) runCurrentTest(false)
+}
+
+// Inside the IDE there is no message list: the first error goes in the banner, on one line.
+function embedError(msg, line) {
+  if (!EMBED) return
+  const s = (line ? `Line ${line}: ` : "") + msg
+  ui.banner.hidden = false
+  ui.banner.className = "banner bad"
+  ui.banner.innerHTML = `<span title="${esc(s)}">${esc(s)}</span>`
 }
 
 function setChipTitle(name, broken) {
@@ -1269,17 +1395,40 @@ $("clearTestBtn").onclick = () => {
 /* Clock controls                                                      */
 /* ================================================================== */
 
-$("tickBtn").onclick = () => { leaveRowView(); if (!st.sim.half) { st.sim.tick(); updateValues(true, "tick") } }
-$("tockBtn").onclick = () => { leaveRowView(); if (st.sim.half) { st.sim.tock(); updateValues(true, "tock") } }
-$("cycleBtn").onclick = () => { leaveRowView(); if (!st.sim.half) st.sim.tick(); st.sim.tock(); updateValues(true, "tock") }
-$("resetBtn").onclick = () => {
+function clockTick() {
+  if (!st.sim) return
   leaveRowView()
-  const sim = new Sim(st.net)
-  for (const p of st.net.inputs) sim.setInput(p.name, st.sim.values.get(p.name))
+  if (!st.sim.half) { st.sim.tick(); updateValues(true, "tick") }
+}
+function clockTock() {
+  if (!st.sim) return
+  leaveRowView()
+  if (st.sim.half) { st.sim.tock(); updateValues(true, "tock") }
+}
+// A fresh clock and fresh saved values; the inputs keep their values unless asked otherwise.
+function resetClock(keepInputs = true) {
+  if (!st.sim) return
+  leaveRowView()
+  const net = st.sim.net
+  const sim = new Sim(net)
+  if (keepInputs) for (const p of net.inputs) sim.setInput(p.name, st.sim.values.get(p.name))
   sim.eval()
   st.sim = sim
   updateValues(false)
 }
+// Inside the IDE the IDE owns the clock: the buttons ask it, and the drawing moves when it answers.
+const askClock = (action) => toParent({ type: "csi240:clock", action })
+$("tickBtn").onclick = () => (EMBED ? askClock("tick") : clockTick())
+$("tockBtn").onclick = () => (EMBED ? askClock("tock") : clockTock())
+$("cycleBtn").onclick = () => {
+  if (EMBED) return askClock("step")
+  if (!st.sim) return
+  leaveRowView()
+  if (!st.sim.half) st.sim.tick()
+  st.sim.tock()
+  updateValues(true, "tock")
+}
+$("resetBtn").onclick = () => (EMBED ? askClock("reset") : resetClock())
 
 /* ================================================================== */
 /* Toolbar, files, examples, sharing                                   */
@@ -1305,7 +1454,7 @@ function setSource(src, { demoTest = null } = {}) {
   st.fileTest = null
   st.sig = ""
   st.sim = null
-  try { localStorage.setItem("csi240-schematic-hdl", src) } catch {}
+  if (!EMBED) try { localStorage.setItem("csi240-schematic-hdl", src) } catch {}
   updateGutter(null)
   return rebuild()
 }
@@ -1440,7 +1589,8 @@ $("openBtn").onclick = () => $("fileInput").click()
 $("fileInput").addEventListener("change", (e) => { openFiles([...e.target.files]); e.target.value = "" })
 let dropHint = null
 window.addEventListener("dragover", (e) => {
-  e.preventDefault()
+  e.preventDefault() // also inside the IDE, so a dropped file never replaces the page
+  if (EMBED) return
   if (!dropHint) {
     dropHint = document.createElement("div")
     dropHint.className = "drop-hint"
@@ -1451,6 +1601,7 @@ window.addEventListener("dragover", (e) => {
 window.addEventListener("dragleave", (e) => { if (!e.relatedTarget && dropHint) { dropHint.remove(); dropHint = null } })
 window.addEventListener("drop", (e) => {
   e.preventDefault()
+  if (EMBED) return
   dropHint?.remove()
   dropHint = null
   if (e.dataTransfer?.files?.length) openFiles([...e.dataTransfer.files])
@@ -1476,8 +1627,186 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") closePop()
 })
 
+/* ================================================================== */
+/* Appearance: the IDE's theme, accent, code font and corners          */
+/* ================================================================== */
+/* The IDE describes its look as CSS variables (same names as style.css). On this page they come
+ * from the IDE's boot cache in localStorage; inside the IDE, from its "csi240:theme" messages. */
+
+let themeProps = new Set([...document.documentElement.style].filter((k) => k.startsWith("--")))
+
+function applyTheme({ dark = null, vars = null } = {}) {
+  const root = document.documentElement
+  if (dark === true || dark === false) root.dataset.theme = dark ? "dark" : "light"
+  else delete root.dataset.theme // follow the system, as the stylesheet does on its own
+  const all = {}
+  for (const [k, v] of Object.entries(vars && typeof vars === "object" ? vars : {})) {
+    if (k.startsWith("--") && typeof v === "string") all[k] = v
+  }
+  const mono = all["--font-family-monospace"]
+  if (mono) { all["--mono"] = mono; loadCodeFonts(mono) }
+  // with its own text colour, a filled accent shape uses the button paint, so pastel accents stay readable
+  if (all["--on-accent"]) all["--accent-fill"] = "var(--accent-btn)"
+  for (const k of themeProps) if (!(k in all)) root.style.removeProperty(k)
+  for (const [k, v] of Object.entries(all)) root.style.setProperty(k, v)
+  if (all["--paper"] && !all["--wire0"]) {
+    root.style.removeProperty("--wire0")
+    const w = wireColor()
+    if (w) { all["--wire0"] = w; root.style.setProperty("--wire0", w) }
+  }
+  themeProps = new Set(Object.keys(all))
+  rerender()
+}
+
+// Draw the current chip again with the new corners, reusing its layout.
+function rerender() {
+  if (!st.built || !st.laid) return
+  render(st.built, st.laid)
+  updateValues(false)
+}
+
+let fontsLinked = false
+let jetBrains400 = false
+function loadCodeFonts(family) {
+  if (!fontsLinked) {
+    fontsLinked = true
+    const l = document.createElement("link")
+    l.rel = "stylesheet"
+    l.href = "/web-ide/fonts/fonts.css"
+    document.head.appendChild(l)
+  }
+  // the IDE declares JetBrains Mono 400 in its own root.css, not in fonts.css
+  if (!jetBrains400 && /JetBrains Mono/i.test(family) && "FontFace" in window) {
+    jetBrains400 = true
+    document.fonts.add(new FontFace("JetBrains Mono", "url(/web-ide/jet_brains_mono.ttf)", { weight: "400", style: "normal", display: "swap" }))
+  }
+}
+
+// Colour of a wire carrying 0 on the theme's paper: a mix of --ink-2 into the paper that keeps at
+// least 2.5:1 against it and stays clearly apart from the accent (which marks wires carrying 1).
+let colorCtx = null
+function rgbOf(css) {
+  if (!css) return null
+  colorCtx ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })
+  colorCtx.clearRect(0, 0, 1, 1)
+  colorCtx.fillStyle = "#010203"
+  colorCtx.fillStyle = css
+  if (colorCtx.fillStyle === "#010203" && css.trim().toLowerCase() !== "#010203") return null
+  colorCtx.fillRect(0, 0, 1, 1)
+  const [r, g, b] = colorCtx.getImageData(0, 0, 1, 1).data
+  return [r, g, b]
+}
+function luminance(c) {
+  const [r, g, b] = c.map((x) => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+function contrastOf(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+function wireColor() {
+  const css = getComputedStyle(document.documentElement)
+  const get = (n) => rgbOf(css.getPropertyValue(n).trim())
+  const paper = get("--paper"), accent = get("--accent")
+  if (!paper) return null
+  for (const ink of [get("--ink-2"), get("--ink")]) {
+    if (!ink) continue
+    for (let t = 0.75; t <= 1.001; t += 0.05) {
+      const c = ink.map((x, i) => Math.round(x * t + paper[i] * (1 - t)))
+      const apart = !accent || Math.hypot(...c.map((x, i) => x - accent[i])) >= 64
+      if (contrastOf(c, paper) >= 2.5 && apart) return "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("")
+    }
+  }
+  return null
+}
+
+// The IDE's boot cache: { mode, light: { d, v }, dark: { d, v } }. Without it, "/theme" can still force
+// light or dark; with neither, the page follows the system.
+const darkQuery = matchMedia("(prefers-color-scheme: dark)")
+function readBootTheme() {
+  let boot = null, mode = null
+  try { boot = JSON.parse(localStorage.getItem("/appearance-boot")) } catch {}
+  try { mode = localStorage.getItem("/theme") } catch {}
+  if (boot && typeof boot === "object") {
+    const sideName = boot.mode === "light" || boot.mode === "dark" ? boot.mode : darkQuery.matches ? "dark" : "light"
+    const side = boot[sideName]
+    if (side && typeof side === "object" && side.v && typeof side.v === "object") return { dark: !!side.d, vars: side.v }
+  }
+  if (mode === "light" || mode === "dark") return { dark: mode === "dark", vars: {} }
+  return { dark: null, vars: {} }
+}
+applyTheme(readBootTheme()) // inside the IDE too, until its first theme message arrives
+if (!EMBED) {
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === "/appearance-boot" || e.key === "/theme") applyTheme(readBootTheme())
+  })
+  darkQuery.addEventListener("change", () => applyTheme(readBootTheme()))
+}
+
+/* ================================================================== */
+/* Inside the IDE: messages with the parent page                       */
+/* ================================================================== */
+/* Messages are accepted only from the parent window, served from this site or from a local
+ * development server; replies go to the origin of the last message accepted. */
+
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+const allowedOrigin = (o) => o === location.origin || LOCAL_ORIGIN.test(o)
+let parentOrigin = location.origin
+if (EMBED) try {
+  const o = new URL(document.referrer).origin
+  if (allowedOrigin(o)) parentOrigin = o
+} catch {}
+
+function toParent(msg) {
+  if (EMBED && window.parent !== window) window.parent.postMessage(msg, parentOrigin)
+}
+
+// Messages run one after another, so inputs and clock moves land on the chip the source before them built.
+let parentQueue = Promise.resolve()
+if (EMBED) window.addEventListener("message", (ev) => {
+  if (ev.source !== window.parent || !allowedOrigin(ev.origin)) return
+  const m = ev.data
+  if (!m || typeof m !== "object" || typeof m.type !== "string" || !m.type.startsWith("csi240:")) return
+  parentOrigin = ev.origin
+  parentQueue = parentQueue.then(() => onParentMessage(m)).catch((e) => console.error(e))
+})
+
+async function onParentMessage(m) {
+  if (m.type === "csi240:theme") applyTheme({ dark: !!m.dark, vars: m.vars })
+  else if (m.type === "csi240:source") {
+    if (typeof m.hdl !== "string" || (st.gotSource && m.hdl === ui.hdl.value)) return
+    st.gotSource = true
+    ui.hdl.value = m.hdl
+    // as if typed: the view keeps its zoom and pan while the chip's name stays the same
+    await rebuild({ fromTyping: true })
+  } else if (m.type === "csi240:inputs") setInputsFromParent(m.values)
+  else if (m.type === "csi240:clock") {
+    if (m.action === "tick") clockTick()
+    else if (m.action === "tock") clockTock()
+    else if (m.action === "reset") resetClock(true)
+  }
+}
+
+function setInputsFromParent(values) {
+  if (!st.sim || !values || typeof values !== "object") return
+  let changed = false
+  for (const p of st.sim.net.inputs) {
+    if (!Object.hasOwn(values, p.name)) continue
+    const v = Number(values[p.name])
+    if (!Number.isFinite(v)) continue
+    const mv = v & MASK(p.width)
+    if (st.sim.values.get(p.name) === mv) continue // e.g. the echo of a change made in the drawing
+    st.sim.setInput(p.name, mv)
+    changed = true
+  }
+  if (changed) afterInputChange()
+}
+
 /* ---------- start ---------- */
-{
+if (EMBED) {
+  ui.empty.querySelector(".muted").hidden = true
+  toParent({ type: "csi240:ready" })
+} else {
   let src = null
   const m = location.hash.match(/hdl=([\w-]+)/)
   if (m) try { src = b64d(m[1]) } catch {}
